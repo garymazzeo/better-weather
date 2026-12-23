@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chart.js or hand-drawn charts</title>
+<meta name="claude:search" content="A side-by-side comparison of the same hourly weather charts drawn with Chart.js and with hand-written SVG. Moving a slider or pointing at a chart updates every chart at once. Follows light and dark mode and uses sample data.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f1f5f9,#10171f);--card:light-dark(#fff,#18222d);--line:light-dark(#ccd6e1,#304050);--text:light-dark(#14212e,#edf2f7);--muted:light-dark(#4b5c6e,#a9b7c6);--accent:light-dark(#1b5fae,#8cc4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 Outfit,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:24px 16px 40px}
+h1{margin:0;font-size:32px;line-height:1.1}
+header p{margin:6px 0 0;color:var(--muted)}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0;display:flex;flex-wrap:wrap;align-items:center;gap:0 16px}
+.bar strong{flex:0 0 170px;font-size:18px;font-weight:600}
+.bar input{flex:1 1 200px;height:44px;margin:0;accent-color:var(--accent)}
+#pairs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:800px){#pairs{grid-template-columns:minmax(0,1fr)}}
+article{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.head{padding:12px 14px 10px}
+.head h2{margin:0;font-size:16px;font-weight:600;display:flex;justify-content:space-between;gap:12px}
+.head h2 span{font-weight:500;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px;font-size:14px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:18px;border-top:3px}
+.legend b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.row{display:flex}
+.axis{position:relative;flex:0 0 40px;font-size:13px;color:var(--muted)}
+.axis span{position:absolute;right:7px;transform:translateY(-50%)}
+.scroll{flex:1;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.plot{position:relative;width:1152px;height:212px;cursor:crosshair}
+.art{width:1152px;height:184px}
+.hours span{position:absolute;top:188px;transform:translateX(-50%);font-size:13px;white-space:nowrap;color:var(--muted)}
+.hours span:first-child{transform:none}
+.hours b{color:var(--text);font-weight:600}
+svg text{font:600 12px Outfit,system-ui,sans-serif;text-anchor:middle;paint-order:stroke;stroke-width:3px;stroke-linejoin:round}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Same design, drawn two ways</h1><p>Sample data. Move the slider, or point at any chart.</p></header>
+<div class="bar"><strong id="when" aria-live="polite"></strong><input id="hour" type="range" min="0" max="71" value="5" aria-label="Forecast hour"></div>
+<div id="pairs"></div>
+</main>
+<script src="../../js/vendor/chart.umd.min.js"></script>
+<script>
+{
+const N = 72, W = 1152, H = 184, PAD = 6;
+let hour = 5, col, views = [];
+
+/* ---------- shared: data, colors, label placement ---------- */
+function makeData() {
+  const d = { temp: [], dew: [], chill: [], wind: [], gust: [], rh: [], pop: [], sky: [], rain: [] };
+  for (let i = 0; i < N; i++) {
+    const hr = (12 + i) % 24, f = 1 / (1 + Math.exp((i - 9) / 3.5));
+    const t = 17 + 38 * f + 5 * Math.cos((hr - 15) / 24 * 2 * Math.PI) * (1 - f);
+    const w = 14 + 10 * Math.exp(-(((i - 10) / 9) ** 2)) + 2 * Math.sin(i / 5), k = w ** 0.16;
+    d.temp.push(Math.round(t));
+    d.dew.push(Math.round(t - 4 - 7 * (1 - f)));
+    d.chill.push(t <= 50 ? Math.round(35.74 + 0.6215 * t - 35.75 * k + 0.4275 * t * k) : null);
+    d.wind.push(Math.round(w));
+    d.gust.push(Math.round(w * 1.45));
+    d.rh.push(Math.round(62 + 26 * f + 4 * Math.sin(i / 4)));
+    d.pop.push(Math.round(4 + 82 * Math.exp(-(((i - 4) / 5) ** 2))));
+    d.sky.push(Math.round(32 + 66 * f + 14 * Math.sin(i / 7) * (1 - f)));
+    d.rain.push(Math.round(12 * Math.exp(-(((i - 4) / 3) ** 2))) / 100);
+  }
+  return d;
+}
+const d = makeData();
+const red = ['#c81e1e', '#f87171'], green = ['#13703a', '#4ade80'], blue = ['#1d4ed8', '#60a5fa'];
+const defs = [
+  { title: 'Temperature', min: -10, max: 68, ticks: [0, 20, 40, 60], unit: '°', s: [['Temperature', d.temp, red], ['Dewpoint', d.dew, green], ['Wind chill', d.chill, blue]] },
+  { title: 'Wind', min: 0, max: 46, ticks: [0, 15, 30], unit: ' mph', s: [['Speed', d.wind, ['#8b24c4', '#c084fc']], ['Gusts', d.gust, ['#312e81', '#818cf8']]] },
+  { title: 'Rain chance, humidity and cloud', min: 0, max: 114, ticks: [0, 50, 100], unit: '%', s: [['Rain chance', d.pop, ['#8f5200', '#fbbf24']], ['Humidity', d.rh, green], ['Cloud cover', d.sky, ['#0369a1', '#38bdf8']]] },
+  { title: 'Rain amount', min: 0, max: 0.17, ticks: [0, 0.05, 0.1, 0.15], unit: ' in', bars: true, s: [['Per hour', d.rain, blue]] },
+];
+const dash = [[], [8, 5], [1, 5]], css = ['solid', 'dashed', 'dotted'];
+const X = (i) => i * 16 + 8;
+const Y = (q, v) => H - PAD - (v - q.min) / (q.max - q.min) * (H - 2 * PAD);
+const isNight = (i) => { const h = (12 + i) % 24; return h < 7 || h >= 17; };
+function readColors() {
+  const t = document.documentElement.dataset.theme;
+  const k = t ? +(t === 'dark') : +matchMedia('(prefers-color-scheme: dark)').matches;
+  return { k, card: ['#ffffff', '#18222d'][k], night: ['#e6ecf4', '#111922'][k], line: ['#ccd6e1', '#304050'][k], text: ['#14212e', '#edf2f7'][k] };
+}
+function placeLabels(q) {
+  const out = [];
+  for (let i = 3; i < N; i += 3) {
+    const p = q.s.map((s) => ({ v: s[1][i], c: s[2][col.k] })).filter((o) => o.v != null && !(q.bars && !o.v)).map((o) => ({ ...o, y: Y(q, o.v) })).sort((a, b) => a.y - b.y);
+    const used = [];
+    (p.length > 2 ? [p[0], p[2], p[1]] : p).forEach((o, n) => {
+      const up = o.y - 8, down = o.y + 16;
+      const y = (n === 1 ? [down, up] : [up, down]).find((t) => t >= 11 && t <= H - 3 && used.every((u) => Math.abs(u - t) >= 13));
+      if (y == null) return;
+      used.push(y);
+      out.push({ x: X(i), y, c: o.c, text: (q.bars ? o.v.toFixed(2) : o.v) + (q.unit.length > 1 ? '' : q.unit) });
+    });
+  }
+  return out;
+}
+
+/* ---------- version 1: Chart.js ---------- */
+function drawChartJs(el, q) {
+  el.innerHTML = '<canvas role="img" aria-label="' + q.title + ' by hour"></canvas>';
+  const labels = placeLabels(q);
+  const look = {
+    id: 'look',
+    beforeDatasetsDraw({ ctx }) {
+      ctx.fillStyle = col.night;
+      for (let i = 0; i < N; i++) if (isNight(i)) ctx.fillRect(i * 16, 0, 16, H);
+      ctx.fillStyle = col.line;
+      q.ticks.forEach((t) => ctx.fillRect(0, Y(q, t) - 0.5, W, 1));
+    },
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart;
+      ctx.save();
+      ctx.strokeStyle = col.text; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(X(hour), 0); ctx.lineTo(X(hour), H); ctx.stroke();
+      ctx.font = '600 12px Outfit, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+      labels.forEach((l) => { ctx.strokeStyle = col.card; ctx.lineWidth = 3; ctx.strokeText(l.text, l.x, l.y); ctx.fillStyle = l.c; ctx.fillText(l.text, l.x, l.y); });
+      if (!q.bars) q.s.forEach((s) => {
+        if (s[1][hour] == null) return;
+        ctx.beginPath(); ctx.arc(X(hour), Y(q, s[1][hour]), 5, 0, 7);
+        ctx.fillStyle = col.card; ctx.fill(); ctx.strokeStyle = col.text; ctx.lineWidth = 2; ctx.stroke();
+      });
+      ctx.restore();
+    },
+  };
+  const chart = new Chart(el.firstChild, {
+    type: q.bars ? 'bar' : 'line',
+    data: { datasets: q.s.map((s, n) => ({
+      data: s[1].map((y, x) => ({ x, y })), borderColor: s[2][col.k], backgroundColor: s[2][col.k],
+      borderWidth: q.bars ? 0 : n ? 2.5 : 3, borderDash: dash[n], borderCapStyle: n === 2 ? 'round' : 'butt', borderJoinStyle: 'round',
+      pointRadius: (c) => c.dataIndex % 3 ? 0 : 3, pointBorderWidth: 0, barThickness: 12, clip: false,
+    })) },
+    options: {
+      animation: false, maintainAspectRatio: false, events: [], layout: { autoPadding: false, padding: { top: PAD, bottom: PAD } },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: { x: { type: 'linear', min: -0.5, max: N - 0.5, offset: false, display: false }, y: { min: q.min, max: q.max, display: false } },
+    },
+    plugins: [look],
+  });
+  return { move: () => chart.draw(), destroy: () => chart.destroy() };
+}
+
+/* ---------- version 2: hand-drawn SVG ---------- */
+function drawSvg(el, q) {
+  let night = '', out = '';
+  for (let i = 0; i < N; i++) if (isNight(i)) night += 'M' + i * 16 + ' 0h16v' + H + 'h-16z';
+  out += '<path fill="' + col.night + '" d="' + night + '"/><path stroke="' + col.line + '" d="' + q.ticks.map((t) => 'M0 ' + Y(q, t) + 'H' + W).join('') + '"/>';
+  for (let n = q.s.length - 1; n >= 0; n--) {
+    const s = q.s[n], c = s[2][col.k];
+    if (q.bars) {
+      out += '<path fill="' + c + '" d="' + s[1].map((v, i) => v ? 'M' + (X(i) - 6) + ' ' + Y(q, 0) + 'V' + Y(q, v) + 'h12V' + Y(q, 0) + 'z' : '').join('') + '"/>';
+      continue;
+    }
+    let line = '', pen = false, dots = '';
+    s[1].forEach((v, i) => {
+      if (v == null) { pen = false; return; }
+      line += (pen ? 'L' : 'M') + X(i) + ' ' + Y(q, v); pen = true;
+      if (i % 3 === 0) dots += '<circle cx="' + X(i) + '" cy="' + Y(q, v) + '" r="3" fill="' + c + '"/>';
+    });
+    out += '<path fill="none" stroke="' + c + '" stroke-width="' + (n ? 2.5 : 3) + '" stroke-linejoin="round" stroke-linecap="' + (n === 2 ? 'round' : 'butt') + '" stroke-dasharray="' + dash[n].join(' ') + '" d="' + line + '"/>' + dots;
+  }
+  out += '<path class="mark" stroke="' + col.text + '" stroke-width="1.5"/>';
+  out += placeLabels(q).map((l) => '<text x="' + l.x + '" y="' + l.y + '" fill="' + l.c + '" stroke="' + col.card + '">' + l.text + '</text>').join('');
+  out += q.bars ? '' : q.s.map(() => '<circle class="ring" r="5" fill="' + col.card + '" stroke="' + col.text + '" stroke-width="2"/>').join('');
+  el.innerHTML = '<svg role="img" aria-label="' + q.title + ' by hour" width="' + W + '" height="' + H + '">' + out + '</svg>';
+  const mark = el.querySelector('.mark'), rings = [...el.querySelectorAll('.ring')];
+  const move = () => {
+    mark.setAttribute('d', 'M' + X(hour) + ' 0V' + H);
+    rings.forEach((r, n) => { const v = q.s[n][1][hour]; r.style.display = v == null ? 'none' : ''; r.setAttribute('cx', X(hour)); if (v != null) r.setAttribute('cy', Y(q, v)); });
+  };
+  move();
+  return { move, destroy() {} };
+}
+
+/* ---------- page ---------- */
+const days = ['Wed Dec 23', 'Thu Dec 24', 'Fri Dec 25', 'Sat Dec 26'];
+const clock = (h) => (h % 12 || 12) + (h < 12 ? ' AM' : ' PM');
+const when = () => days[Math.floor((12 + hour) / 24)] + ', ' + clock((12 + hour) % 24);
+const pairs = document.getElementById('pairs'), slider = document.getElementById('hour');
+let ticks = '';
+for (let i = 0; i < N; i += 6) { const h = (12 + i) % 24; ticks += '<span style="left:' + (i ? X(i) : 2) + 'px">' + (h ? clock(h) : '<b>' + days[(12 + i) / 24] + '</b>') + '</span>'; }
+pairs.innerHTML = defs.flatMap((q) => ['Chart.js', 'Hand-drawn'].map((kind) =>
+  '<article><div class="head"><h2>' + q.title + '<span>' + kind + '</span></h2><div class="legend"></div></div><div class="row"><div class="axis">' +
+  q.ticks.map((t) => '<span style="top:' + Y(q, t) + 'px">' + t + '</span>').join('') +
+  '</div><div class="scroll" tabindex="0" role="group" aria-label="' + q.title + ', ' + kind + '"><div class="plot"><div class="art"></div><div class="hours" aria-hidden="true">' + ticks + '</div></div></div></div></article>')).join('');
+const cards = [...pairs.children], scrollers = [...pairs.querySelectorAll('.scroll')];
+function select(h, follow) {
+  hour = Math.max(0, Math.min(N - 1, h));
+  slider.value = hour; slider.setAttribute('aria-valuetext', when()); document.getElementById('when').textContent = when();
+  views.forEach((v) => v.move());
+  cards.forEach((c, n) => { const q = defs[n >> 1]; c.querySelectorAll('.legend b').forEach((b, k) => { const v = q.s[k][1][hour]; b.textContent = v == null ? '–' : (q.bars ? v.toFixed(2) : v) + q.unit; }); });
+  const s = scrollers[0], x = X(hour);
+  if (follow && (x < s.scrollLeft + 24 || x > s.scrollLeft + s.clientWidth - 24)) s.scrollLeft = x - s.clientWidth / 2;
+}
+function build() {
+  views.forEach((v) => v.destroy());
+  col = readColors();
+  views = cards.map((c, n) => {
+    const q = defs[n >> 1];
+    c.querySelector('.legend').innerHTML = q.s.map((s, k) => '<span><i style="border-top-style:' + css[k] + ';border-top-color:' + s[2][col.k] + '"></i>' + s[0] + ' <b></b></span>').join('');
+    return (n % 2 ? drawSvg : drawChartJs)(c.querySelector('.art'), q);
+  });
+  select(hour);
+}
+slider.addEventListener('input', () => select(+slider.value, true));
+scrollers.forEach((s) => {
+  s.addEventListener('scroll', () => scrollers.forEach((o) => { if (Math.abs(o.scrollLeft - s.scrollLeft) > 1) o.scrollLeft = s.scrollLeft; }));
+  const plot = s.firstChild, at = (e) => { const r = plot.getBoundingClientRect(); return Math.floor((e.clientX - r.left) / r.width * N); };
+  plot.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') select(at(e)); });
+  plot.addEventListener('click', (e) => select(at(e)));
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', build);
+const themeWatch = new MutationObserver(build);
+themeWatch.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+build();
+document.fonts.ready.then(build);
+window.compare = { get views() { return views; }, select, lines: [drawChartJs, drawSvg].map((f) => f.toString().split('\n').length) };
+}
+</script>
+</body>
+</html>
