@@ -365,7 +365,8 @@
         },
         showTickLabels ? {} : { display: false }
       ),
-      grid: gridLines(),
+      /* Tick marks only; a vertical line every hour crowds the chart */
+      grid: Object.assign({ drawOnChartArea: false }, gridLines()),
     };
   }
 
