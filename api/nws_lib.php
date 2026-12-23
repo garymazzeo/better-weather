@@ -30,7 +30,6 @@ function better_weather_nws_request(string $url): array
     $body = curl_exec($ch);
     $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $ctype = curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
-    curl_close($ch);
 
     if ($body === false) {
         return ['ok' => false, 'status' => 502, 'body' => '', 'content_type' => null];
