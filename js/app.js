@@ -5,7 +5,12 @@
 (function () {
   "use strict";
 
-  var gridCharts = [];
+  /** One entry per visible chart: {chart, scroller, marker, series: [{value, ring, ...}]} */
+  var chartViews = [];
+  /** The selected hour, an index into chartHours, shared by every chart and legend. */
+  var selectedHour = 0;
+  var chartHours = [];
+  var hourFormatter = null;
   var STORAGE_KEY = "better-weather-location";
   var activeLat = null;
   var activeLon = null;
@@ -192,74 +197,20 @@
     }
   }
 
-  /** Shorter hour labels to reduce overlap on wide timelines. */
-  function formatHourTickCompact(ms, timeZone) {
-    try {
-      return new Intl.DateTimeFormat("en-US", {
-        timeZone: timeZone || "UTC",
-        hour: "numeric",
-      }).format(new Date(ms));
-    } catch (e) {
-      return "";
-    }
+  function formatHourTick(ms, timeZone) {
+    return new Intl.DateTimeFormat("en-US", { timeZone: timeZone, hour: "numeric" }).format(
+      new Date(ms)
+    );
   }
 
-  function buildXTickPlan(hourStarts, timeZone, n) {
-    var stride = 2;
-    if (n > 200) stride = 5;
-    else if (n > 150) stride = 4;
-    else if (n > 110) stride = 3;
-    var labels = [];
-    for (var li = 0; li < n; li++) {
-      labels.push(
-        li % stride === 0 ? formatHourTickCompact(hourStarts[li], timeZone) : ""
-      );
-    }
-    var maxRotation = 0;
-    var bottomPad = 6;
-    if (n > 72) {
-      maxRotation = 32;
-      bottomPad = 18;
-    }
-    if (n > 130) {
-      maxRotation = 42;
-      bottomPad = 22;
-    }
-    return { labels: labels, maxRotation: maxRotation, bottomPad: bottomPad };
-  }
-
-  function clearHtmlLegends() {
-    var ids = [
-      "legend-panel-a",
-      "legend-panel-b",
-      "legend-panel-c",
-      "legend-panel-d",
-      "legend-panel-e",
-    ];
-    for (var i = 0; i < ids.length; i++) {
-      var ul = $(ids[i]);
-      if (ul) ul.innerHTML = "";
-    }
-  }
-
-  function fillHtmlLegend(ulId, datasets) {
-    var ul = $(ulId);
-    if (!ul || !datasets || !datasets.length) return;
-    ul.innerHTML = "";
-    for (var i = 0; i < datasets.length; i++) {
-      var ds = datasets[i];
-      var li = document.createElement("li");
-      li.className = "stacked-charts__legend-item";
-      var sw = document.createElement("span");
-      sw.className = "stacked-charts__legend-swatch";
-      sw.style.backgroundColor = "var(" + ds.colorVar + ")";
-      var lab = document.createElement("span");
-      lab.className = "stacked-charts__legend-text";
-      lab.textContent = ds.label || "";
-      li.appendChild(sw);
-      li.appendChild(lab);
-      ul.appendChild(li);
-    }
+  function makeHourFormatter(timeZone) {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone: timeZone,
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+    });
   }
 
   function seriesPositiveMax(arr) {
@@ -273,10 +224,13 @@
   }
 
   function destroyGridCharts() {
-    for (var i = 0; i < gridCharts.length; i++) {
-      if (gridCharts[i]) gridCharts[i].destroy();
+    for (var i = 0; i < chartViews.length; i++) {
+      chartViews[i].chart.destroy();
+      for (var j = 0; j < chartViews[i].series.length; j++) {
+        chartViews[i].series[j].ring.remove();
+      }
     }
-    gridCharts = [];
+    chartViews = [];
   }
 
   function hasNumericSeries(arr) {
@@ -317,6 +271,9 @@
   }
 
   var PX_PER_CHART_HOUR = 16;
+  /** Space above each plot: a row for the dates, then room for labels on high values. */
+  var DATE_ROOM = 18;
+  var LABEL_ROOM = 18;
 
   /** Chart.js option that is looked up again on every chart update. */
   function themeColor(name) {
@@ -332,52 +289,120 @@
 
   /** Recolor in place: the canvases stay put, so the scroll position does too. */
   function recolorGridCharts() {
-    for (var i = 0; i < gridCharts.length; i++) {
-      gridCharts[i].stop();
-      gridCharts[i].update("none");
+    for (var i = 0; i < chartViews.length; i++) chartViews[i].chart.update("none");
+  }
+
+  /**
+   * Select an hour on every chart and legend. Only small elements move, so the
+   * charts aren't redrawn while the pointer moves.
+   */
+  function selectHour(index, keepInView) {
+    if (!chartHours.length) return;
+    selectedHour = Math.max(0, Math.min(chartHours.length - 1, index));
+    var when = hourFormatter.format(new Date(chartHours[selectedHour]));
+    var slider = $("hour-slider");
+    slider.value = String(selectedHour);
+    slider.setAttribute("aria-valuetext", when);
+    $("hour-when").textContent = when;
+
+    var x = (selectedHour + 0.5) * PX_PER_CHART_HOUR;
+    for (var i = 0; i < chartViews.length; i++) {
+      var view = chartViews[i];
+      view.marker.style.transform = "translateX(" + x + "px)";
+      for (var j = 0; j < view.series.length; j++) {
+        var line = view.series[j];
+        var v = line.dataset.data[selectedHour];
+        line.value.textContent = BetterWeatherLabels.formatValue(line.dataset.valueFormat, v);
+        line.ring.hidden = v == null || isNaN(v);
+        if (!line.ring.hidden) {
+          line.ring.style.transform =
+            "translate(" + x + "px, " + line.scale.getPixelForValue(v) + "px)";
+        }
+      }
+    }
+    if (keepInView) scrollToHour(x);
+  }
+
+  function scrollToHour(x) {
+    if (!chartViews.length) return;
+    var width = Infinity;
+    for (var i = 0; i < chartViews.length; i++) {
+      width = Math.min(width, chartViews[i].scroller.clientWidth);
+    }
+    var scroller = chartViews[0].scroller;
+    var margin = 24;
+    if (x < scroller.scrollLeft + margin || x > scroller.scrollLeft + width - margin) {
+      scroller.scrollLeft = x - width / 2;
+      syncScroll(scroller);
     }
   }
 
-  function chartTextDefaults() {
-    return {
-      color: themeColor("--text"),
-      font: { size: 13, family: 'system-ui, "Outfit", sans-serif' },
-    };
+  /** Scroll the other charts to match, noting where each was put for onChartScroll. */
+  function syncScroll(source) {
+    var left = source.scrollLeft;
+    for (var i = 0; i < chartViews.length; i++) {
+      var view = chartViews[i];
+      if (view.scroller === source || Math.abs(view.scroller.scrollLeft - left) <= 1) continue;
+      view.scroller.scrollLeft = left;
+      view.syncedLeft = view.scroller.scrollLeft;
+    }
   }
 
-  function chartLegendHidden() {
-    return { display: false };
+  /**
+   * Scroll events arrive a frame late, so one caused by syncScroll would pull the
+   * chart being swiped back to an old position. Only follow the user's scrolling.
+   */
+  function onChartScroll(e) {
+    var scroller = e.currentTarget;
+    for (var i = 0; i < chartViews.length; i++) {
+      var view = chartViews[i];
+      if (view.scroller !== scroller) continue;
+      if (view.syncedLeft === scroller.scrollLeft) return;
+      view.syncedLeft = null;
+    }
+    syncScroll(scroller);
   }
 
-  function xScaleConfig(labels, showTickLabels, tickPlan) {
-    tickPlan = tickPlan || {};
-    var maxRot = tickPlan.maxRotation != null ? tickPlan.maxRotation : 0;
-    return {
-      ticks: Object.assign(
-        {
-          autoSkip: false,
-          maxRotation: maxRot,
-          minRotation: maxRot > 0 ? Math.min(8, maxRot) : 0,
-          color: themeColor("--text-muted"),
-          callback: function (_val, idx) {
-            return labels[idx] || "";
-          },
-        },
-        showTickLabels ? {} : { display: false }
-      ),
-      /* Tick marks only; a vertical line every hour crowds the chart */
-      grid: Object.assign({ drawOnChartArea: false }, gridLines()),
-    };
+  function initHourSelection() {
+    var pointerX = null;
+    var pointerY = null;
+
+    function selectAt(e) {
+      var left = e.currentTarget.getBoundingClientRect().left;
+      var index = Math.floor((e.clientX - left) / PX_PER_CHART_HOUR);
+      if (index !== selectedHour) selectHour(index);
+    }
+
+    function onPointerMove(e) {
+      /* Touch selects by tapping, so that swiping only scrolls */
+      if (e.pointerType !== "mouse") return;
+      /* Browsers repeat the last position when a chart scrolls under a still mouse */
+      if (e.clientX === pointerX && e.clientY === pointerY) return;
+      pointerX = e.clientX;
+      pointerY = e.clientY;
+      selectAt(e);
+    }
+
+    var plots = document.querySelectorAll(".chart-plot");
+    for (var i = 0; i < plots.length; i++) {
+      plots[i].addEventListener("pointermove", onPointerMove);
+      plots[i].addEventListener("click", selectAt);
+      plots[i].parentNode.addEventListener("scroll", onChartScroll, { passive: true });
+    }
+    $("hour-slider").addEventListener("input", function (e) {
+      selectHour(Number(e.currentTarget.value), true);
+    });
+    $("btn-now").addEventListener("click", function () {
+      selectHour(0, true);
+    });
   }
 
   function gridLines() {
-    return { color: themeColor("--border") };
+    return { color: themeColor("--border"), drawTicks: false };
   }
 
   function ordinalTickCallback(value) {
-    var map = ["", "SChc", "Chc", "Lkly", "Ocnl"];
-    var v = Math.round(Number(value));
-    return map[v] || "";
+    return Number(value) === 0 ? "" : BetterWeatherLabels.formatValue("coverage", value);
   }
 
   /** Wind chart: padded max, snapped to 5 mph for clean ticks. */
@@ -399,75 +424,156 @@
     return Math.max(rounded, 25);
   }
 
-  function makePointValueLabelsPlugin(pointStrideH) {
+  /** Tick spacing that leaves room for each label on the short wind chart. */
+  function windTickStep(maxMph) {
+    if (maxMph > 60) return 20;
+    return maxMph > 30 ? 10 : 5;
+  }
+
+  function makePointValueLabelsPlugin(labelEveryH) {
     return {
       id: "betterWeatherPointValueLabels",
       afterDatasetsDraw: function (chart) {
-        if (!pointStrideH || pointStrideH < 1) return;
         var ctx = chart.ctx;
-        var area = chart.chartArea;
-        if (!ctx || !area) return;
-
         ctx.save();
-        ctx.lineWidth = 3.5;
+        ctx.font = '600 12px system-ui, "Outfit", sans-serif';
+        ctx.textAlign = "center";
+        ctx.lineWidth = 3;
         ctx.lineJoin = "round";
         ctx.strokeStyle = BetterWeatherTheme.color("--card");
-        ctx.fillStyle = BetterWeatherTheme.color("--text");
-        ctx.font = '600 11px system-ui, "Outfit", sans-serif';
-        ctx.textAlign = "center";
-        ctx.textBaseline = "bottom";
 
-        for (var di = 0; di < chart.data.datasets.length; di++) {
-          var ds = chart.data.datasets[di];
-          var meta = chart.getDatasetMeta(di);
-          if (!meta || meta.hidden) continue;
-          var data = ds.data || [];
-          for (var i = 0; i < data.length; i++) {
-            if (i % pointStrideH !== 0) continue;
-            var v = data[i];
-            if (v == null || isNaN(v) || v === 0) continue;
-            var el = meta.data && meta.data[i];
-            if (!el) continue;
-            var x = el.x;
-            var y = el.y;
-            if (x == null || y == null) continue;
-            if (x < area.left || x > area.right || y < area.top || y > area.bottom) continue;
-
-            var s = "";
-            if (typeof v === "number") {
-              if (Math.abs(v) >= 100) s = String(Math.round(v));
-              else if (Math.abs(v) >= 10) s = String(Math.round(v));
-              else if (Math.abs(v) >= 1) s = String(Math.round(v * 10) / 10);
-              else s = String(Math.round(v * 100) / 100);
-            } else {
-              s = String(v);
-            }
-
-            var dy = 8;
-            ctx.strokeText(s, x, y - dy);
-            ctx.fillText(s, x, y - dy);
+        var columns = [];
+        for (var i = 0; i < chart.data.labels.length; i += labelEveryH) {
+          var column = [];
+          for (var di = 0; di < chart.data.datasets.length; di++) {
+            var ds = chart.data.datasets[di];
+            var text = BetterWeatherLabels.formatLabel(ds.valueFormat, ds.data[i]);
+            if (!text) continue;
+            var point = chart.getDatasetMeta(di).data[i];
+            column.push({
+              text: text,
+              x: point.x,
+              y: point.y,
+              width: ctx.measureText(text).width,
+              colorVar: ds.colorVar,
+            });
           }
+          columns.push(column);
+        }
+
+        var area = chart.chartArea;
+        var placed = BetterWeatherLabels.placeLabels(columns, {
+          left: area.left,
+          right: area.right,
+          top: area.top - LABEL_ROOM,
+          bottom: area.bottom,
+        });
+        for (var p = 0; p < placed.length; p++) {
+          var label = placed[p];
+          ctx.strokeText(label.text, label.x, label.baseline);
+          ctx.fillStyle = BetterWeatherTheme.color(label.colorVar);
+          ctx.fillText(label.text, label.x, label.baseline);
         }
         ctx.restore();
       },
     };
   }
 
+  /** Legend entry with a live value; returns the element that holds the value. */
+  function addLegendEntry(ul, dataset) {
+    var li = document.createElement("li");
+    li.className = "stacked-charts__legend-item";
+    var line = document.createElement("span");
+    line.className = "stacked-charts__legend-line";
+    line.setAttribute("aria-hidden", "true");
+    line.style.borderTopColor = "var(" + dataset.colorVar + ")";
+    line.style.borderTopStyle = dataset.linePattern;
+    var value = document.createElement("b");
+    value.className = "stacked-charts__legend-value";
+    /* Fixed room, so entries don't move around as values change */
+    value.style.minWidth = BetterWeatherLabels.legendWidth(dataset.valueFormat) + "ch";
+    li.appendChild(line);
+    li.appendChild(document.createTextNode(dataset.label + " "));
+    li.appendChild(value);
+    ul.appendChild(li);
+    return value;
+  }
+
+  function fillAxis(el, scale) {
+    el.innerHTML = "";
+    if (!scale) return;
+    for (var i = 0; i < scale.ticks.length; i++) {
+      var tick = document.createElement("span");
+      tick.textContent = scale.ticks[i].label;
+      tick.style.top = scale.getPixelForTick(i) + "px";
+      el.appendChild(tick);
+    }
+  }
+
+  var LINE_PATTERNS = {
+    solid: { borderDash: [], borderCapStyle: "butt" },
+    dashed: { borderDash: [8, 5], borderCapStyle: "butt" },
+    dotted: { borderDash: [0, 6], borderCapStyle: "round" },
+  };
+
+  /**
+   * @param {string} colorName - matches a --series-* custom property
+   * @param {string} pattern - key of LINE_PATTERNS, also the legend's border style
+   * @param {string} valueFormat - a BetterWeatherLabels format
+   */
+  function lineSeries(label, data, colorName, pattern, valueFormat, extra) {
+    return Object.assign(
+      {
+        label: label,
+        data: data,
+        colorVar: "--series-" + colorName,
+        linePattern: pattern,
+        valueFormat: valueFormat,
+        borderColor: seriesColor,
+        pointBackgroundColor: seriesColor,
+        pointBorderWidth: 0,
+        spanGaps: true,
+        clip: false,
+      },
+      LINE_PATTERNS[pattern],
+      extra
+    );
+  }
+
+  /** Value scale: gridlines only, since fillAxis writes the numbers beside the scroller. */
+  function valueScale(options, ticks) {
+    return Object.assign(
+      {
+        type: "linear",
+        grid: gridLines(),
+        border: { display: false },
+        ticks: Object.assign({ display: false, maxTicksLimit: 6 }, ticks),
+      },
+      options
+    );
+  }
+
+  function coverageScale() {
+    return valueScale({ min: 0, max: 4 }, { stepSize: 1, callback: ordinalTickCallback });
+  }
+
   function buildGridCharts(pointsData, timeline) {
+    /* A background refresh keeps the selected time, whose index may have moved */
+    var isRefresh = chartHours.length > 0;
+    var keepMs = isRefresh && selectedHour > 0 ? chartHours[selectedHour] : null;
     destroyGridCharts();
-    clearHtmlLegends();
+    chartHours = [];
 
     if (
       typeof Chart === "undefined" ||
       typeof BetterWeatherGrid === "undefined" ||
       typeof BetterWeatherChartPlugins === "undefined" ||
+      typeof BetterWeatherLabels === "undefined" ||
       typeof BetterWeatherTheme === "undefined"
     ) {
       showStatus("Chart scripts failed to load.", "error");
       return false;
     }
-
-    Chart.defaults.scale.border.color = themeColor("--border");
 
     var tz = (pointsData.properties && pointsData.properties.timeZone) || "UTC";
     var coords = pointsData.geometry && pointsData.geometry.coordinates;
@@ -482,58 +588,130 @@
 
     var n = hourStarts.length;
     var stackedEl = $("stacked-charts");
-    if (stackedEl) {
-      stackedEl.style.setProperty(
-        "--chart-plot-min-width",
-        Math.max(1, n) * PX_PER_CHART_HOUR + "px"
-      );
+    stackedEl.style.setProperty("--chart-plot-width", n * PX_PER_CHART_HOUR + "px");
+
+    var labelEveryH = n > 144 ? 6 : 3;
+    var hourLabels = hourStarts.map(function (ms, i) {
+      return i % labelEveryH === 0 ? formatHourTick(ms, tz) : "";
+    });
+    var nights = BetterWeatherChartPlugins.nightBands(hourStarts, lat, lon);
+    var dateStrip = BetterWeatherChartPlugins.createDateStripPlugin(hourStarts, tz);
+    var pointValueLabels = makePointValueLabelsPlugin(labelEveryH);
+
+    function pointRadius(ctx) {
+      return ctx.dataIndex % labelEveryH === 0 ? 3 : 0;
     }
 
-    var tickPlan = buildXTickPlan(hourStarts, tz, n);
-    var labels = tickPlan.labels;
-    var xPadBottom = tickPlan.bottomPad;
+    function drawNights(el, area) {
+      el.innerHTML = "";
+      el.style.top = area.top + "px";
+      el.style.height = area.height + "px";
+      for (var i = 0; i < nights.length; i++) {
+        var band = document.createElement("span");
+        band.style.left = nights[i].start * PX_PER_CHART_HOUR + "px";
+        band.style.width = (nights[i].end - nights[i].start) * PX_PER_CHART_HOUR + "px";
+        el.appendChild(band);
+      }
+    }
 
-    var reduceMotion =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    /**
+     * @param {string} key - panel letter in index.html
+     * @param {object} scales - y, and y1 for a second axis on the right
+     * @param {object[]} extraPlugins - drawn under the number labels
+     */
+    function addChart(key, datasets, scales, extraPlugins) {
+      var panel = $("wrap-panel-" + key);
+      panel.classList.toggle("stacked-charts__panel--two-axes", !!scales.y1);
+      var chart = new Chart($("chart-panel-" + key), {
+        type: "line",
+        data: { labels: hourLabels, datasets: datasets },
+        plugins: [dateStrip].concat(extraPlugins || [], pointValueLabels),
+        options: {
+          animation: false,
+          responsive: true,
+          maintainAspectRatio: false,
+          events: [],
+          pointRadius: pointRadius,
+          layout: { autoPadding: false, padding: { top: DATE_ROOM + LABEL_ROOM, bottom: 4 } },
+          plugins: { legend: { display: false }, tooltip: { enabled: false } },
+          scales: Object.assign(
+            {
+              x: {
+                /* Each hour is a cell, with its point in the middle */
+                offset: true,
+                grid: { color: themeColor("--border"), drawOnChartArea: false, offset: false },
+                border: { color: themeColor("--border") },
+                ticks: {
+                  autoSkip: false,
+                  maxRotation: 0,
+                  align: "inner",
+                  color: themeColor("--text-muted"),
+                  font: { size: 12, family: 'system-ui, "Outfit", sans-serif' },
+                  callback: function (_val, i) {
+                    return hourLabels[i];
+                  },
+                },
+              },
+            },
+            scales
+          ),
+        },
+      });
 
-    var dayNight = BetterWeatherChartPlugins.createDayNightBackgroundPlugin(
-      hourStarts,
-      lat,
-      lon
-    );
-    var dateStrip = BetterWeatherChartPlugins.createDateStripPlugin(hourStarts, tz);
+      var plot = panel.querySelector(".chart-plot");
+      var marker = panel.querySelector(".chart-marker");
+      marker.style.top = chart.chartArea.top + "px";
+      marker.style.height = chart.chartArea.height + "px";
+      drawNights(panel.querySelector(".chart-night"), chart.chartArea);
+      fillAxis(panel.querySelector(".chart-axis"), chart.scales.y);
+      fillAxis(panel.querySelector(".chart-axis--right"), chart.scales.y1);
 
+      var legend = $("legend-panel-" + key);
+      legend.innerHTML = "";
+      chartViews.push({
+        chart: chart,
+        scroller: plot.parentNode,
+        marker: marker,
+        syncedLeft: null,
+        series: datasets.map(function (dataset) {
+          var ring = document.createElement("div");
+          ring.className = "chart-ring";
+          plot.appendChild(ring);
+          return {
+            dataset: dataset,
+            scale: chart.scales[dataset.yAxisID || "y"],
+            value: addLegendEntry(legend, dataset),
+            ring: ring,
+          };
+        }),
+      });
+    }
+
+    var wx = timeline.weather || [];
+    function wxSeries(kind) {
+      return wx.map(function (w) {
+        return w[kind];
+      });
+    }
+    var qpfIn = timeline.quantitativePrecipitationInches || [];
+    var hasQpf = hasNumericSeries(qpfIn);
     var showA =
       hasNumericSeries(timeline.temperatureF) ||
       hasNumericSeries(timeline.dewpointF) ||
       hasNumericSeries(timeline.windChillF);
-    var showB =
-      hasNumericSeries(timeline.windMph) || hasNumericSeries(timeline.gustMph);
+    var showB = hasNumericSeries(timeline.windMph) || hasNumericSeries(timeline.gustMph);
     var showC =
       hasNumericSeries(timeline.relativeHumidity) ||
       hasNumericSeries(timeline.pop) ||
       hasNumericSeries(timeline.skyCover);
-    var wx = timeline.weather || [];
-    var rainVals = wx.map(function (w) {
-      return w.rain;
-    });
-    var qpfIn = timeline.quantitativePrecipitationInches || [];
-    var hasQpf = hasNumericSeries(qpfIn);
     var showD =
       hasWeatherSeries(wx) ||
       hasNumericSeries(timeline.thunderPct) ||
-      hasNumericSeries(rainVals) ||
+      hasNumericSeries(wxSeries("rain")) ||
       hasQpf;
     var showE = wx.some(function (w) {
       return w.snow || w.freezingRain || w.sleet;
     });
-
-    var xTicksE = true;
-    var xTicksD = true;
-    var xTicksC = true;
-    var xTicksB = true;
-    var xTicksA = true;
 
     setWrapVisible("wrap-panel-a", showA);
     setWrapVisible("wrap-panel-b", showB);
@@ -546,492 +724,153 @@
       return false;
     }
 
-    var emptyLabels = new Array(n);
-    for (var z = 0; z < n; z++) emptyLabels[z] = "";
-
-    var pointStrideH = n > 144 ? 6 : 3;
-    var pointValueLabels = makePointValueLabelsPlugin(pointStrideH);
-    function prInterval(ctx) {
-      return ctx.dataIndex % pointStrideH === 0 ? 3.25 : 0;
-    }
-    function prHover(ctx) {
-      return ctx.dataIndex % pointStrideH === 0 ? 6 : 4;
-    }
-
-    function pushChart(canvasId, config) {
-      var canvas = $(canvasId);
-      var panelWrap =
-        canvas && canvas.closest ? canvas.closest(".stacked-charts__panel") : null;
-      if (!canvas || (panelWrap && panelWrap.hidden)) return;
-      var ctx = canvas.getContext("2d");
-      gridCharts.push(new Chart(ctx, config));
-    }
+    var thunderLine = thunderDisplay(wx, timeline.thunderPct);
+    var hasThunderLine = showD && hasNumericSeries(thunderLine);
+    stackedEl.classList.toggle("stacked-charts--two-axes", hasThunderLine);
 
     if (showA) {
-      var datasetsA = [
-        {
-          label: "Temperature",
-          data: timeline.temperatureF,
-          colorVar: "--series-temperature",
-          borderColor: seriesColor,
-          backgroundColor: "transparent",
-          tension: 0.2,
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
-        },
-        {
-          label: "Dewpoint",
-          data: timeline.dewpointF,
-          colorVar: "--series-dewpoint",
-          borderColor: seriesColor,
-          borderDash: [8, 5],
-          backgroundColor: "transparent",
-          tension: 0.2,
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
-        },
-        {
-          label: "Wind chill",
-          data: timeline.windChillF,
-          colorVar: "--series-wind-chill",
-          borderColor: seriesColor,
-          borderDash: [0, 6],
-          borderCapStyle: "round",
-          backgroundColor: "transparent",
-          tension: 0.2,
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
-        },
-      ];
-      fillHtmlLegend("legend-panel-a", datasetsA);
-      pushChart("chart-panel-a", {
-        type: "line",
-        data: {
-          labels: emptyLabels,
-          datasets: datasetsA,
-        },
-        plugins: [dayNight, dateStrip, pointValueLabels],
-        options: {
-          animation: reduceMotion ? false : undefined,
-          responsive: true,
-          maintainAspectRatio: false,
-          layout: { padding: { top: 26, left: 4, right: 8, bottom: xPadBottom } },
-          interaction: { mode: "index", intersect: false },
-          plugins: {
-            legend: chartLegendHidden(),
-          },
-          scales: {
-            x: xScaleConfig(labels, xTicksA, tickPlan),
-            y: {
-              title: Object.assign({ display: true, text: "°F" }, chartTextDefaults()),
-              ticks: chartTextDefaults(),
-              grid: gridLines(),
-            },
-          },
-        },
-      });
+      addChart(
+        "a",
+        [
+          lineSeries("Temperature", timeline.temperatureF, "temperature", "solid", "temperature", {
+            tension: 0.2,
+          }),
+          lineSeries("Dewpoint", timeline.dewpointF, "dewpoint", "dashed", "temperature", {
+            tension: 0.2,
+          }),
+          lineSeries("Wind chill", timeline.windChillF, "wind-chill", "dotted", "temperature", {
+            tension: 0.2,
+          }),
+        ],
+        { y: valueScale() }
+      );
     }
 
     if (showB) {
-      var windDir = timeline.windDirectionDeg || [];
-      var hasWindDir = hasNumericSeries(windDir);
-      var windVec =
-        hasWindDir && typeof BetterWeatherChartPlugins.createWindVectorPlugin === "function"
-          ? BetterWeatherChartPlugins.createWindVectorPlugin(
-              hourStarts,
-              windDir,
-              timeline.windMph,
-              0
-            )
-          : null;
       var windYMax = windAxisMaxMph(timeline.windMph, timeline.gustMph);
-
-      var datasetsB = [
+      addChart(
+        "b",
+        [
+          lineSeries("Wind speed", timeline.windMph, "wind-speed", "solid", "speed", {
+            tension: 0.2,
+          }),
+          lineSeries("Wind gust", timeline.gustMph, "wind-gust", "dashed", "speed", {
+            tension: 0.2,
+          }),
+        ],
         {
-          label: "Wind speed",
-          data: timeline.windMph,
-          colorVar: "--series-wind-speed",
-          borderColor: seriesColor,
-          tension: 0.2,
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
+          y: valueScale(
+            { min: 0, max: windYMax },
+            { stepSize: windTickStep(windYMax), includeBounds: false }
+          ),
         },
-        {
-          label: "Wind gust",
-          data: timeline.gustMph,
-          colorVar: "--series-wind-gust",
-          borderColor: seriesColor,
-          borderDash: [8, 5],
-          tension: 0.2,
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
-        },
-      ];
-      fillHtmlLegend("legend-panel-b", datasetsB);
-      var pluginsB = [dayNight, dateStrip];
-      if (windVec) pluginsB.push(windVec);
-      pluginsB.push(pointValueLabels);
-      pushChart("chart-panel-b", {
-        type: "line",
-        data: {
-          labels: emptyLabels,
-          datasets: datasetsB,
-        },
-        plugins: pluginsB,
-        options: {
-          animation: reduceMotion ? false : undefined,
-          responsive: true,
-          maintainAspectRatio: false,
-          layout: { padding: { top: 26, left: 4, right: 8, bottom: xPadBottom } },
-          interaction: { mode: "index", intersect: false },
-          plugins: {
-            legend: chartLegendHidden(),
-          },
-          scales: {
-            x: xScaleConfig(labels, xTicksB, tickPlan),
-            y: {
-              min: 0,
-              max: windYMax,
-              title: Object.assign({ display: true, text: "mph" }, chartTextDefaults()),
-              ticks: Object.assign({ stepSize: 5 }, chartTextDefaults()),
-              beginAtZero: true,
-              grid: gridLines(),
-            },
-          },
-        },
-      });
+        [
+          BetterWeatherChartPlugins.createWindVectorPlugin(
+            hourStarts,
+            timeline.windDirectionDeg,
+            timeline.windMph,
+            0
+          ),
+        ]
+      );
     }
 
     if (showC) {
-      var datasetsC = [
-        {
-          label: "Relative humidity",
-          data: timeline.relativeHumidity,
-          colorVar: "--series-humidity",
-          borderColor: seriesColor,
-          borderDash: [8, 5],
-          tension: 0.2,
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
-        },
-        {
-          label: "Precip chance",
-          data: timeline.pop,
-          colorVar: "--series-precip-chance",
-          borderColor: seriesColor,
-          stepped: true,
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
-        },
-        {
-          label: "Sky cover",
-          data: timeline.skyCover,
-          colorVar: "--series-sky-cover",
-          borderColor: seriesColor,
-          borderDash: [0, 6],
-          borderCapStyle: "round",
-          tension: 0.15,
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
-        },
-      ];
-      fillHtmlLegend("legend-panel-c", datasetsC);
-      pushChart("chart-panel-c", {
-        type: "line",
-        data: {
-          labels: emptyLabels,
-          datasets: datasetsC,
-        },
-        plugins: [dayNight, dateStrip, pointValueLabels],
-        options: {
-          animation: reduceMotion ? false : undefined,
-          responsive: true,
-          maintainAspectRatio: false,
-          layout: { padding: { top: 26, left: 4, right: 8, bottom: xPadBottom } },
-          interaction: { mode: "index", intersect: false },
-          plugins: {
-            legend: chartLegendHidden(),
-          },
-          scales: {
-            x: xScaleConfig(labels, xTicksC, tickPlan),
-            y: {
-              min: 0,
-              max: 100,
-              title: Object.assign({ display: true, text: "%" }, chartTextDefaults()),
-              ticks: chartTextDefaults(),
-              grid: gridLines(),
-            },
-          },
-        },
-      });
+      addChart(
+        "c",
+        [
+          lineSeries("Relative humidity", timeline.relativeHumidity, "humidity", "dashed", "percent", {
+            tension: 0.2,
+          }),
+          lineSeries("Precip chance", timeline.pop, "precip-chance", "solid", "percent", {
+            stepped: true,
+          }),
+          lineSeries("Sky cover", timeline.skyCover, "sky-cover", "dotted", "percent", {
+            tension: 0.15,
+          }),
+        ],
+        { y: valueScale({ min: 0, max: 100 }, { stepSize: 25 }) }
+      );
     }
 
     if (showD) {
-      var rainData = wx.map(function (w) {
-        return w.rain;
-      });
-      var thunderLine = thunderDisplay(wx, timeline.thunderPct);
-      var hasThunderLine = hasNumericSeries(thunderLine);
-      var labelD = $("label-panel-d");
       var datasetsD;
       var scalesD;
-
       if (hasQpf) {
-        if (labelD) {
-          labelD.textContent = hasThunderLine
-            ? "Rain amount & thunder"
-            : "Rain amount (NWS grid)";
-        }
+        $("label-panel-d").textContent = hasThunderLine
+          ? "Rain amount & thunder"
+          : "Rain amount (NWS grid)";
         var qpfMax = seriesPositiveMax(qpfIn);
-        var qpfSuggested = qpfMax > 0 ? Math.max(qpfMax * 1.12, 0.02) : 0.05;
-        var qpfTicks = Object.assign(
-          {
-            callback: function (val) {
-              var v = Number(val);
-              if (isNaN(v)) return "";
-              if (v === 0) return "0";
-              if (v < 0.01) return v.toFixed(3);
-              if (v < 0.1) return v.toFixed(2);
-              return v.toFixed(2);
-            },
-          },
-          chartTextDefaults()
-        );
         datasetsD = [
-          {
-            label: "Rain amount (in)",
-            data: qpfIn,
-            colorVar: "--series-rain-amount",
-            borderColor: seriesColor,
-            tension: 0.12,
-            fill: false,
+          lineSeries("Rain amount", qpfIn, "rain-amount", "solid", "amount", {
             stepped: "before",
-            pointRadius: prInterval,
-            pointHoverRadius: prHover,
-            yAxisID: "y",
-            spanGaps: true,
-          },
+          }),
         ];
         scalesD = {
-          x: xScaleConfig(labels, xTicksD, tickPlan),
-          y: {
-            type: "linear",
-            position: "left",
-            min: 0,
-            suggestedMax: qpfSuggested,
-            title: Object.assign(
-              { display: true, text: "Amount (in)" },
-              chartTextDefaults()
-            ),
-            ticks: qpfTicks,
-            grid: gridLines(),
-          },
-        };
-        if (hasThunderLine) {
-          datasetsD.push({
-            label: "Thunder (%)",
-            data: thunderLine,
-            colorVar: "--series-thunder",
-            borderColor: seriesColor,
-            borderDash: [8, 5],
-            tension: 0.15,
-            pointRadius: prInterval,
-            pointHoverRadius: prHover,
-            yAxisID: "y1",
-            spanGaps: true,
-          });
-          scalesD.y1 = {
-            type: "linear",
-            position: "right",
-            min: 0,
-            max: 100,
-            title: Object.assign(
-              { display: true, text: "% thunder" },
-              chartTextDefaults()
-            ),
-            ticks: chartTextDefaults(),
-            grid: { drawOnChartArea: false },
-          };
-        }
-      } else {
-        if (labelD) {
-          labelD.textContent = "Rain & thunder (coverage)";
-        }
-        datasetsD = [
-          {
-            label: "Rain (coverage)",
-            data: rainData,
-            colorVar: "--series-rain-coverage",
-            borderColor: seriesColor,
-            stepped: "before",
-            pointRadius: prInterval,
-            pointHoverRadius: prHover,
-            yAxisID: "y",
-            spanGaps: true,
-          },
-        ];
-        if (hasThunderLine) {
-          datasetsD.push({
-            label: "Thunder (%)",
-            data: thunderLine,
-            colorVar: "--series-thunder",
-            borderColor: seriesColor,
-            borderDash: [8, 5],
-            tension: 0.15,
-            pointRadius: prInterval,
-            pointHoverRadius: prHover,
-            yAxisID: "y1",
-            spanGaps: true,
-          });
-        }
-        scalesD = {
-          x: xScaleConfig(labels, xTicksD, tickPlan),
-          y: {
-            type: "linear",
-            position: "left",
-            min: 0,
-            max: 4,
-            title: Object.assign(
-              { display: true, text: "Rain likelihood" },
-              chartTextDefaults()
-            ),
-            ticks: Object.assign(
-              {
-                stepSize: 1,
-                callback: ordinalTickCallback,
+          y: valueScale(
+            { min: 0, suggestedMax: qpfMax > 0 ? Math.max(qpfMax * 1.12, 0.02) : 0.05 },
+            {
+              maxTicksLimit: 5,
+              callback: function (v) {
+                if (v === 0) return "0";
+                return v.toFixed(v < 0.01 ? 3 : 2);
               },
-              chartTextDefaults()
-            ),
-            grid: gridLines(),
-          },
+            }
+          ),
         };
-        if (hasThunderLine) {
-          scalesD.y1 = {
-            type: "linear",
-            position: "right",
-            min: 0,
-            max: 100,
-            title: Object.assign(
-              { display: true, text: "% thunder" },
-              chartTextDefaults()
-            ),
-            ticks: chartTextDefaults(),
-            grid: { drawOnChartArea: false },
-          };
-        }
+      } else {
+        $("label-panel-d").textContent = "Rain & thunder (coverage)";
+        datasetsD = [
+          lineSeries("Rain (coverage)", wxSeries("rain"), "rain-coverage", "solid", "coverage", {
+            stepped: "before",
+          }),
+        ];
+        scalesD = { y: coverageScale() };
       }
-
-      fillHtmlLegend("legend-panel-d", datasetsD);
-      pushChart("chart-panel-d", {
-        type: "line",
-        data: {
-          labels: emptyLabels,
-          datasets: datasetsD,
-        },
-        plugins: [dayNight, dateStrip, pointValueLabels],
-        options: {
-          animation: reduceMotion ? false : undefined,
-          responsive: true,
-          maintainAspectRatio: false,
-          layout: { padding: { top: 26, left: 4, right: 8, bottom: xPadBottom } },
-          interaction: { mode: "index", intersect: false },
-          plugins: {
-            legend: chartLegendHidden(),
-          },
-          scales: scalesD,
-        },
-      });
+      if (hasThunderLine) {
+        datasetsD.push(
+          lineSeries("Thunder", thunderLine, "thunder", "dashed", "percent", {
+            tension: 0.15,
+            yAxisID: "y1",
+          })
+        );
+        scalesD.y1 = valueScale(
+          { position: "right", min: 0, max: 100, grid: { display: false, drawTicks: false } },
+          {
+            stepSize: 25,
+            callback: function (v) {
+              return v + "%";
+            },
+          }
+        );
+      }
+      addChart("d", datasetsD, scalesD);
     }
 
     if (showE) {
-      var datasetsE = [
-        {
-          label: "Snow",
-          data: wx.map(function (w) {
-            return w.snow;
+      addChart(
+        "e",
+        [
+          lineSeries("Snow", wxSeries("snow"), "snow", "solid", "coverage", { stepped: "before" }),
+          lineSeries("Freezing rain", wxSeries("freezingRain"), "freezing-rain", "dashed", "coverage", {
+            stepped: "before",
           }),
-          colorVar: "--series-snow",
-          borderColor: seriesColor,
-          stepped: "before",
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
-        },
-        {
-          label: "Freezing rain",
-          data: wx.map(function (w) {
-            return w.freezingRain;
+          lineSeries("Sleet", wxSeries("sleet"), "sleet", "dotted", "coverage", {
+            stepped: "before",
           }),
-          colorVar: "--series-freezing-rain",
-          borderColor: seriesColor,
-          borderDash: [8, 5],
-          stepped: "before",
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
-        },
-        {
-          label: "Sleet",
-          data: wx.map(function (w) {
-            return w.sleet;
-          }),
-          colorVar: "--series-sleet",
-          borderColor: seriesColor,
-          borderDash: [0, 6],
-          borderCapStyle: "round",
-          stepped: "before",
-          pointRadius: prInterval,
-          pointHoverRadius: prHover,
-          spanGaps: true,
-        },
-      ];
-      fillHtmlLegend("legend-panel-e", datasetsE);
-      pushChart("chart-panel-e", {
-        type: "line",
-        data: {
-          labels: emptyLabels,
-          datasets: datasetsE,
-        },
-        plugins: [dayNight, dateStrip, pointValueLabels],
-        options: {
-          animation: reduceMotion ? false : undefined,
-          responsive: true,
-          maintainAspectRatio: false,
-          layout: { padding: { top: 26, left: 4, right: 8, bottom: Math.max(4, xPadBottom) } },
-          interaction: { mode: "index", intersect: false },
-          plugins: {
-            legend: chartLegendHidden(),
-          },
-          scales: {
-            x: xScaleConfig(labels, xTicksE, tickPlan),
-            y: {
-              type: "linear",
-              min: 0,
-              max: 4,
-              title: Object.assign({ display: true, text: "Coverage" }, chartTextDefaults()),
-              ticks: Object.assign(
-                {
-                  stepSize: 1,
-                  callback: ordinalTickCallback,
-                },
-                chartTextDefaults()
-              ),
-              grid: gridLines(),
-            },
-          },
-        },
-      });
+        ],
+        { y: coverageScale() }
+      );
     }
 
-    return gridCharts.length > 0;
+    chartHours = hourStarts;
+    hourFormatter = makeHourFormatter(tz);
+    $("hour-slider").max = String(n - 1);
+    var kept = keepMs == null ? 0 : hourStarts.indexOf(keepMs);
+    syncScroll(chartViews[0].scroller);
+    /* Leave the scroll position alone unless this is a new place or the hour is gone */
+    selectHour(kept, !isRefresh || kept < 0);
+    return true;
   }
 
   var WX_SVG =
@@ -1512,6 +1351,7 @@
     } else {
       showStatus("Loading forecast…", "loading");
       destroyGridCharts();
+      chartHours = [];
       if (secPeriods) secPeriods.hidden = true;
       setChartLoadingUi(true);
       setDiscussionVisible(true);
@@ -1559,6 +1399,9 @@
         var timeline = BetterWeatherGrid.buildHourlyTimeline(gridGeo);
 
         var well = $("chart-well");
+        var secChart = $("section-chart");
+        /* Visible before building: the charts are measured as they are built */
+        if (secChart) secChart.hidden = false;
         if (well) well.hidden = false;
         setChartLoadingUi(false);
 
@@ -1574,7 +1417,6 @@
 
         renderPeriodCards($("period-strip"), forecastGeo);
 
-        var secChart = $("section-chart");
         if (secChart) secChart.hidden = !chartsOk;
         if (secPeriods) secPeriods.hidden = false;
 
@@ -1732,6 +1574,7 @@
 
     document.addEventListener("visibilitychange", onTabVisible);
     BetterWeatherTheme.onChange(recolorGridCharts);
+    initHourSelection();
 
     var saved = loadSavedLocation();
     if (saved) {

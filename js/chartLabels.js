@@ -1,0 +1,117 @@
+/**
+ * Text for chart values, and placement of the number labels along the lines.
+ * No canvas or DOM access, so it can be tested in Node.
+ */
+(function (global) {
+  "use strict";
+
+  var COVERAGE_WORDS = ["None", "SChc", "Chc", "Lkly", "Ocnl"];
+
+  function round(v) {
+    return String(Math.round(v));
+  }
+
+  function inches(v) {
+    if (v === 0) return "0";
+    return v < 0.01 ? "<0.01" : v.toFixed(2);
+  }
+
+  function coverageWord(v) {
+    return COVERAGE_WORDS[Math.round(v)] || "";
+  }
+
+  /**
+   * toText: value without its unit; unit: added in legends; labelUnit: added on the lines;
+   * labelZero: zero is worth a label on the line; width: legend room in characters.
+   */
+  var FORMATS = {
+    temperature: { toText: round, unit: "°", labelUnit: "°", labelZero: true, width: 4 },
+    speed: { toText: round, unit: " mph", labelUnit: "", width: 6 },
+    percent: { toText: round, unit: "%", labelUnit: "%", width: 4 },
+    amount: { toText: inches, unit: " in", labelUnit: "", width: 8 },
+    coverage: { toText: coverageWord, unit: "", labelUnit: "", width: 5 },
+  };
+
+  function isMissing(v) {
+    return v == null || isNaN(v);
+  }
+
+  /** Legend text, such as "47°". Missing values show a dash. */
+  function formatValue(format, v) {
+    if (isMissing(v)) return "–";
+    return FORMATS[format].toText(v) + FORMATS[format].unit;
+  }
+
+  /** Text beside a point on the line, or "" for no label. */
+  function formatLabel(format, v) {
+    var f = FORMATS[format];
+    if (isMissing(v) || (v === 0 && !f.labelZero)) return "";
+    return f.toText(v) + f.labelUnit;
+  }
+
+  function legendWidth(format) {
+    return FORMATS[format].width;
+  }
+
+  /* Text box around a baseline, for 12px labels */
+  var ASCENT = 10;
+  var DESCENT = 2;
+  var LINE_HEIGHT = ASCENT + DESCENT + 1;
+  /* Baseline distance from the point, clear of the selected hour's ring */
+  var ABOVE = 8;
+  var BELOW = 16;
+
+  /**
+   * Choose a baseline for each label, above or below its point, so that none
+   * overlap. A label that fits in neither place is left out. Labels at the ends
+   * of the timeline move sideways to stay inside the area.
+   * @param {object[][]} columns - one array per labeled hour of {x, y, width}
+   * @param {object} area - {left, right, top, bottom} that labels must stay inside
+   * @returns {object[]} the labels that fit, each with a baseline
+   */
+  function placeLabels(columns, area) {
+    var placed = [];
+
+    function fits(label, baseline) {
+      if (baseline - ASCENT < area.top || baseline + DESCENT > area.bottom) return false;
+      return placed.every(function (other) {
+        return (
+          Math.abs(other.baseline - baseline) >= LINE_HEIGHT ||
+          Math.abs(other.x - label.x) >= (other.width + label.width) / 2 + 2
+        );
+      });
+    }
+
+    columns.forEach(function (column) {
+      var inside = column.map(function (label) {
+        var half = label.width / 2;
+        var x = Math.max(area.left + half, Math.min(area.right - half, label.x));
+        return Object.assign({}, label, { x: x });
+      });
+      var sorted = inside.sort(function (a, b) {
+        return a.y - b.y;
+      });
+      /* Outermost lines first: they have free space on their outer side */
+      var bottom = sorted.length > 1 ? sorted.pop() : null;
+      var order = bottom ? [sorted[0], bottom].concat(sorted.slice(1)) : sorted;
+
+      order.forEach(function (label) {
+        var spots = [label.y - ABOVE, label.y + BELOW];
+        if (label === bottom) spots.reverse();
+        for (var i = 0; i < spots.length; i++) {
+          if (!fits(label, spots[i])) continue;
+          placed.push(Object.assign({}, label, { baseline: spots[i] }));
+          return;
+        }
+      });
+    });
+    return placed;
+  }
+
+  global.BetterWeatherLabels = {
+    formatValue: formatValue,
+    formatLabel: formatLabel,
+    legendWidth: legendWidth,
+    placeLabels: placeLabels,
+  };
+})(typeof window !== "undefined" ? window : this);

@@ -55,22 +55,26 @@ for (const [name, theme] of Object.entries({ light, dark })) {
     }
   });
 
-  test(`${name}: chart lines have at least 3:1 contrast`, () => {
+  test(`${name}: series colors, also used for number labels, have at least 4.5:1`, () => {
     assert.ok(series.length > 0);
-    for (const line of [...series, "--text-muted"]) {
+    for (const line of series) {
       for (const surface of ["--card", "--night"]) {
         const ratio = contrast(theme[line], theme[surface]);
-        assert.ok(ratio >= 3, `${line} on ${surface} is ${ratio.toFixed(2)}`);
+        assert.ok(ratio >= 4.5, `${line} on ${surface} is ${ratio.toFixed(2)}`);
       }
     }
   });
 }
 
 test("every custom property used by the page and charts is defined", () => {
-  const known = new Set([...Object.keys(light), "--chart-plot-min-width"]);
+  const known = new Set([...Object.keys(light), "--chart-plot-width", "--plot-height"]);
+  const app = read("js/app.js");
+  const names = [...app.matchAll(/lineSeries\(\s*"[^"]+",\s*[^"]+?(?:\("\w+"\))?,\s*"([\w-]+)"/g)];
+  assert.equal(names.length, series.length);
   const used = [
     ...[...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]),
-    ...[...(read("js/app.js") + read("js/chartPlugins.js")).matchAll(/"(--[\w-]+)"/g)].map((m) => m[1]),
+    ...[...(app + read("js/chartPlugins.js")).matchAll(/"(--[\w-]*\w)"/g)].map((m) => m[1]),
+    ...names.map((m) => "--series-" + m[1]),
   ];
   assert.deepEqual([...new Set(used)].filter((name) => !known.has(name)), []);
 });

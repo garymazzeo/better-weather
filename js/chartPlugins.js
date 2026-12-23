@@ -1,5 +1,5 @@
 /**
- * Chart.js plugins: day/night bands (exact transitions) + date strip on top chart.
+ * Day/night bands (exact transitions), and Chart.js plugins for dates and wind barbs.
  * Uses global SunCalc.getPosition for solar altitude (no extra chart deps) and
  * BetterWeatherTheme for colors, read on every draw so a redraw picks up the theme.
  */
@@ -47,59 +47,28 @@
     return segs;
   }
 
-  function timeToX(chart, hourStarts, i, t) {
-    var xScale = chart.scales.x;
-    if (!hourStarts || i < 0 || i >= hourStarts.length - 1) {
-      return xScale.getPixelForValue(i);
-    }
-    var t0 = hourStarts[i];
-    var t1 = hourStarts[i + 1];
-    var x0 = xScale.getPixelForValue(i);
-    var x1 = xScale.getPixelForValue(i + 1);
-    if (t1 <= t0) return x0;
-    return x0 + ((t - t0) / (t1 - t0)) * (x1 - x0);
-  }
-
   /**
+   * Night spans, in hours from the left edge of the charts. Each hour is a cell
+   * centered on its time, so the first hour sits at 0.5.
    * @param {number[]} hourStarts - UTC ms per category index
-   * @param {number} lat
-   * @param {number} lon
+   * @returns {{start: number, end: number}[]}
    */
-  function createDayNightBackgroundPlugin(hourStarts, lat, lon) {
-    return {
-      id: "betterWeatherDayNight",
-      /* Before the gridlines, which the opaque shading would otherwise cover */
-      beforeDraw: function (chart) {
-        if (!hourStarts || !hourStarts.length) return;
-        var ctx = chart.ctx;
-        var chartArea = chart.chartArea;
-        var xScale = chart.scales.x;
-        if (!chartArea || !xScale) return;
-
-        var n = chart.data.labels.length;
-
-        ctx.save();
-        ctx.fillStyle = BetterWeatherTheme.color("--night");
-        for (var i = 0; i < n - 1; i++) {
-          var t0 = hourStarts[i];
-          var t1 = hourStarts[i + 1];
-          var segs = segmentsForHour(t0, t1, lat, lon);
-          for (var s = 0; s < segs.length; s++) {
-            var seg = segs[s];
-            if (seg.day) continue;
-            var xa = timeToX(chart, hourStarts, i, seg.t0);
-            var xb = timeToX(chart, hourStarts, i, seg.t1);
-            var left = Math.min(xa, xb);
-            var right = Math.max(xa, xb);
-            left = Math.max(left, chartArea.left);
-            right = Math.min(right, chartArea.right);
-            if (right <= left) continue;
-            ctx.fillRect(left, chartArea.top, right - left, chartArea.bottom - chartArea.top);
-          }
-        }
-        ctx.restore();
-      },
-    };
+  function nightBands(hourStarts, lat, lon) {
+    var bands = [];
+    var HOUR = 3600000;
+    var edge = hourStarts[0] - HOUR / 2;
+    for (var i = 0; i < hourStarts.length; i++) {
+      var segs = segmentsForHour(edge + i * HOUR, edge + (i + 1) * HOUR, lat, lon);
+      for (var s = 0; s < segs.length; s++) {
+        if (segs[s].day) continue;
+        var start = (segs[s].t0 - edge) / HOUR;
+        var end = (segs[s].t1 - edge) / HOUR;
+        var last = bands[bands.length - 1];
+        if (last && start - last.end < 0.001) last.end = end;
+        else bands.push({ start: start, end: end });
+      }
+    }
+    return bands;
   }
 
   function formatDateRow(ms, timeZone) {
@@ -116,44 +85,39 @@
     }
   }
 
-  /**
-   * Draw date labels above chart area (first panel only).
-   */
+  /** Runs of hours that share a calendar date. */
+  function dateRuns(hourStarts, timeZone) {
+    var runs = [];
+    for (var i = 0; i < hourStarts.length; i++) {
+      var text = formatDateRow(hourStarts[i], timeZone);
+      var last = runs[runs.length - 1];
+      if (last && last.text === text) last.end = i;
+      else runs.push({ text: text, start: i, end: i });
+    }
+    return runs;
+  }
+
+  /** Date labels in the space above the chart, clear of the number labels. */
   function createDateStripPlugin(hourStarts, timeZone) {
+    var runs = dateRuns(hourStarts, timeZone);
     return {
       id: "betterWeatherDateStrip",
       afterDraw: function (chart) {
-        if (!hourStarts || !hourStarts.length) return;
         var ctx = chart.ctx;
-        var chartArea = chart.chartArea;
         var xScale = chart.scales.x;
-        if (!chartArea || !xScale) return;
 
-        var last = "";
         ctx.save();
         ctx.font =
           '600 12px system-ui, "Outfit", "Segoe UI", sans-serif';
         ctx.fillStyle = BetterWeatherTheme.color("--text");
         ctx.textAlign = "center";
-        ctx.textBaseline = "bottom";
-
-        var yText = chartArea.top - 4;
-        for (var i = 0; i < hourStarts.length; i++) {
-          var row = formatDateRow(hourStarts[i], timeZone);
-          if (row === last) continue;
-          last = row;
-          var x = xScale.getPixelForValue(i);
-          if (x < chartArea.left || x > chartArea.right) continue;
-          var xMid = x;
-          var j = i + 1;
-          while (j < hourStarts.length && formatDateRow(hourStarts[j], timeZone) === row) {
-            j++;
-          }
-          if (j > i + 1) {
-            var xEnd = xScale.getPixelForValue(j - 1);
-            xMid = (x + xEnd) / 2;
-          }
-          ctx.fillText(row, xMid, yText);
+        ctx.textBaseline = "top";
+        for (var i = 0; i < runs.length; i++) {
+          var mid =
+            (xScale.getPixelForValue(runs[i].start) + xScale.getPixelForValue(runs[i].end)) / 2;
+          /* A day with few hours is narrower than its label: keep it on the canvas */
+          var half = ctx.measureText(runs[i].text).width / 2 + 2;
+          ctx.fillText(runs[i].text, Math.min(Math.max(mid, half), chart.width - half), 5);
         }
         ctx.restore();
       },
@@ -250,7 +214,7 @@
   }
 
   global.BetterWeatherChartPlugins = {
-    createDayNightBackgroundPlugin: createDayNightBackgroundPlugin,
+    nightBands: nightBands,
     createDateStripPlugin: createDateStripPlugin,
     createWindVectorPlugin: createWindVectorPlugin,
     isSunUp: isSunUp,
