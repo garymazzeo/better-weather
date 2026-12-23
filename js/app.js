@@ -248,12 +248,11 @@
     ul.innerHTML = "";
     for (var i = 0; i < datasets.length; i++) {
       var ds = datasets[i];
-      var color = ds.borderColor || ds.backgroundColor || "#94a3b8";
       var li = document.createElement("li");
       li.className = "stacked-charts__legend-item";
       var sw = document.createElement("span");
       sw.className = "stacked-charts__legend-swatch";
-      sw.style.backgroundColor = color;
+      sw.style.backgroundColor = "var(" + ds.colorVar + ")";
       var lab = document.createElement("span");
       lab.className = "stacked-charts__legend-text";
       lab.textContent = ds.label || "";
@@ -319,9 +318,29 @@
 
   var PX_PER_CHART_HOUR = 16;
 
+  /** Chart.js option that is looked up again on every chart update. */
+  function themeColor(name) {
+    return function () {
+      return BetterWeatherTheme.color(name);
+    };
+  }
+
+  /** Dataset borderColor: each dataset names its color in colorVar. */
+  function seriesColor(ctx) {
+    return BetterWeatherTheme.color(ctx.dataset.colorVar);
+  }
+
+  /** Recolor in place: the canvases stay put, so the scroll position does too. */
+  function recolorGridCharts() {
+    for (var i = 0; i < gridCharts.length; i++) {
+      gridCharts[i].stop();
+      gridCharts[i].update("none");
+    }
+  }
+
   function chartTextDefaults() {
     return {
-      color: "#e2e8f0",
+      color: themeColor("--text"),
       font: { size: 13, family: 'system-ui, "Outfit", sans-serif' },
     };
   }
@@ -339,19 +358,19 @@
           autoSkip: false,
           maxRotation: maxRot,
           minRotation: maxRot > 0 ? Math.min(8, maxRot) : 0,
-          color: "#94a3b8",
+          color: themeColor("--text-muted"),
           callback: function (_val, idx) {
             return labels[idx] || "";
           },
         },
         showTickLabels ? {} : { display: false }
       ),
-      grid: { color: "rgba(255, 255, 255, 0.06)" },
+      grid: gridLines(),
     };
   }
 
-  function yGridLight() {
-    return { color: "rgba(255, 255, 255, 0.06)" };
+  function gridLines() {
+    return { color: themeColor("--border") };
   }
 
   function ordinalTickCallback(value) {
@@ -387,9 +406,12 @@
         var ctx = chart.ctx;
         var area = chart.chartArea;
         if (!ctx || !area) return;
-        var t = chartTextDefaults();
 
         ctx.save();
+        ctx.lineWidth = 3.5;
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = BetterWeatherTheme.color("--card");
+        ctx.fillStyle = BetterWeatherTheme.color("--text");
         ctx.font = '600 11px system-ui, "Outfit", sans-serif';
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
@@ -421,9 +443,6 @@
             }
 
             var dy = 8;
-            ctx.lineWidth = 3.5;
-            ctx.strokeStyle = "rgba(15, 20, 29, 0.75)";
-            ctx.fillStyle = t.color;
             ctx.strokeText(s, x, y - dy);
             ctx.fillText(s, x, y - dy);
           }
@@ -440,11 +459,14 @@
     if (
       typeof Chart === "undefined" ||
       typeof BetterWeatherGrid === "undefined" ||
-      typeof BetterWeatherChartPlugins === "undefined"
+      typeof BetterWeatherChartPlugins === "undefined" ||
+      typeof BetterWeatherTheme === "undefined"
     ) {
       showStatus("Chart scripts failed to load.", "error");
       return false;
     }
+
+    Chart.defaults.scale.border.color = themeColor("--border");
 
     var tz = (pointsData.properties && pointsData.properties.timeZone) || "UTC";
     var coords = pointsData.geometry && pointsData.geometry.coordinates;
@@ -549,7 +571,8 @@
         {
           label: "Temperature",
           data: timeline.temperatureF,
-          borderColor: "rgb(248, 113, 113)",
+          colorVar: "--series-temperature",
+          borderColor: seriesColor,
           backgroundColor: "transparent",
           tension: 0.2,
           pointRadius: prInterval,
@@ -559,7 +582,9 @@
         {
           label: "Dewpoint",
           data: timeline.dewpointF,
-          borderColor: "rgb(74, 222, 128)",
+          colorVar: "--series-dewpoint",
+          borderColor: seriesColor,
+          borderDash: [8, 5],
           backgroundColor: "transparent",
           tension: 0.2,
           pointRadius: prInterval,
@@ -569,7 +594,10 @@
         {
           label: "Wind chill",
           data: timeline.windChillF,
-          borderColor: "rgb(96, 165, 250)",
+          colorVar: "--series-wind-chill",
+          borderColor: seriesColor,
+          borderDash: [0, 6],
+          borderCapStyle: "round",
           backgroundColor: "transparent",
           tension: 0.2,
           pointRadius: prInterval,
@@ -599,7 +627,7 @@
             y: {
               title: Object.assign({ display: true, text: "°F" }, chartTextDefaults()),
               ticks: chartTextDefaults(),
-              grid: yGridLight(),
+              grid: gridLines(),
             },
           },
         },
@@ -624,7 +652,8 @@
         {
           label: "Wind speed",
           data: timeline.windMph,
-          borderColor: "rgb(192, 132, 252)",
+          colorVar: "--series-wind-speed",
+          borderColor: seriesColor,
           tension: 0.2,
           pointRadius: prInterval,
           pointHoverRadius: prHover,
@@ -633,7 +662,9 @@
         {
           label: "Wind gust",
           data: timeline.gustMph,
-          borderColor: "rgb(129, 140, 248)",
+          colorVar: "--series-wind-gust",
+          borderColor: seriesColor,
+          borderDash: [8, 5],
           tension: 0.2,
           pointRadius: prInterval,
           pointHoverRadius: prHover,
@@ -668,7 +699,7 @@
               title: Object.assign({ display: true, text: "mph" }, chartTextDefaults()),
               ticks: Object.assign({ stepSize: 5 }, chartTextDefaults()),
               beginAtZero: true,
-              grid: yGridLight(),
+              grid: gridLines(),
             },
           },
         },
@@ -680,7 +711,9 @@
         {
           label: "Relative humidity",
           data: timeline.relativeHumidity,
-          borderColor: "rgb(74, 222, 128)",
+          colorVar: "--series-humidity",
+          borderColor: seriesColor,
+          borderDash: [8, 5],
           tension: 0.2,
           pointRadius: prInterval,
           pointHoverRadius: prHover,
@@ -689,7 +722,8 @@
         {
           label: "Precip chance",
           data: timeline.pop,
-          borderColor: "rgb(251, 191, 36)",
+          colorVar: "--series-precip-chance",
+          borderColor: seriesColor,
           stepped: true,
           pointRadius: prInterval,
           pointHoverRadius: prHover,
@@ -698,7 +732,10 @@
         {
           label: "Sky cover",
           data: timeline.skyCover,
-          borderColor: "rgb(56, 189, 248)",
+          colorVar: "--series-sky-cover",
+          borderColor: seriesColor,
+          borderDash: [0, 6],
+          borderCapStyle: "round",
           tension: 0.15,
           pointRadius: prInterval,
           pointHoverRadius: prHover,
@@ -729,7 +766,7 @@
               max: 100,
               title: Object.assign({ display: true, text: "%" }, chartTextDefaults()),
               ticks: chartTextDefaults(),
-              grid: yGridLight(),
+              grid: gridLines(),
             },
           },
         },
@@ -771,8 +808,8 @@
           {
             label: "Rain amount (in)",
             data: qpfIn,
-            borderColor: "rgb(96, 165, 250)",
-            backgroundColor: "rgba(96, 165, 250, 0.12)",
+            colorVar: "--series-rain-amount",
+            borderColor: seriesColor,
             tension: 0.12,
             fill: false,
             stepped: "before",
@@ -794,14 +831,16 @@
               chartTextDefaults()
             ),
             ticks: qpfTicks,
-            grid: yGridLight(),
+            grid: gridLines(),
           },
         };
         if (hasThunderLine) {
           datasetsD.push({
             label: "Thunder (%)",
             data: thunderLine,
-            borderColor: "rgb(248, 113, 113)",
+            colorVar: "--series-thunder",
+            borderColor: seriesColor,
+            borderDash: [8, 5],
             tension: 0.15,
             pointRadius: prInterval,
             pointHoverRadius: prHover,
@@ -829,7 +868,8 @@
           {
             label: "Rain (coverage)",
             data: rainData,
-            borderColor: "rgb(74, 222, 128)",
+            colorVar: "--series-rain-coverage",
+            borderColor: seriesColor,
             stepped: "before",
             pointRadius: prInterval,
             pointHoverRadius: prHover,
@@ -841,7 +881,9 @@
           datasetsD.push({
             label: "Thunder (%)",
             data: thunderLine,
-            borderColor: "rgb(248, 113, 113)",
+            colorVar: "--series-thunder",
+            borderColor: seriesColor,
+            borderDash: [8, 5],
             tension: 0.15,
             pointRadius: prInterval,
             pointHoverRadius: prHover,
@@ -867,7 +909,7 @@
               },
               chartTextDefaults()
             ),
-            grid: yGridLight(),
+            grid: gridLines(),
           },
         };
         if (hasThunderLine) {
@@ -915,7 +957,8 @@
           data: wx.map(function (w) {
             return w.snow;
           }),
-          borderColor: "rgb(125, 211, 252)",
+          colorVar: "--series-snow",
+          borderColor: seriesColor,
           stepped: "before",
           pointRadius: prInterval,
           pointHoverRadius: prHover,
@@ -926,7 +969,9 @@
           data: wx.map(function (w) {
             return w.freezingRain;
           }),
-          borderColor: "rgb(216, 180, 254)",
+          colorVar: "--series-freezing-rain",
+          borderColor: seriesColor,
+          borderDash: [8, 5],
           stepped: "before",
           pointRadius: prInterval,
           pointHoverRadius: prHover,
@@ -937,7 +982,10 @@
           data: wx.map(function (w) {
             return w.sleet;
           }),
-          borderColor: "rgb(251, 146, 60)",
+          colorVar: "--series-sleet",
+          borderColor: seriesColor,
+          borderDash: [0, 6],
+          borderCapStyle: "round",
           stepped: "before",
           pointRadius: prInterval,
           pointHoverRadius: prHover,
@@ -975,7 +1023,7 @@
                 },
                 chartTextDefaults()
               ),
-              grid: yGridLight(),
+              grid: gridLines(),
             },
           },
         },
@@ -1078,14 +1126,11 @@
       var p = periods[i];
       var card = document.createElement("article");
       card.className = "period-card";
-      if (p.isDaytime === true) {
-        card.classList.add("period-card--day");
-      } else if (p.isDaytime === false) {
-        card.classList.add("period-card--night");
-      } else {
-        var nm = (p.name || "").toLowerCase();
-        card.classList.add(nm.indexOf("night") >= 0 ? "period-card--night" : "period-card--day");
-      }
+      var isNight =
+        typeof p.isDaytime === "boolean"
+          ? !p.isDaytime
+          : (p.name || "").toLowerCase().indexOf("night") >= 0;
+      if (isNight) card.classList.add("period-card--night");
       card.setAttribute("role", "listitem");
 
       var head = document.createElement("div");
@@ -1685,6 +1730,7 @@
     }
 
     document.addEventListener("visibilitychange", onTabVisible);
+    BetterWeatherTheme.onChange(recolorGridCharts);
 
     var saved = loadSavedLocation();
     if (saved) {

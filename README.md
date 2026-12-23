@@ -5,7 +5,7 @@ Minimal static front-end (HTML/CSS/vanilla JavaScript) with **Chart.js**, backed
 ## Requirements
 
 - **PHP 8+** with the **curl** extension (`php -m | grep curl`)
-- **Node.js** (optional, only to install or update Chart.js into `js/vendor/`)
+- **Node.js** (optional, only to run the tests or to install or update Chart.js into `js/vendor/`)
 
 ## Local development
 
@@ -19,6 +19,8 @@ npm run serve
 Open `http://127.0.0.1:8080/`. The PHP server serves `index.html` and `/api/*.php` on the same origin so `fetch` works without a separate proxy.
 
 Use **Use my location** (HTTPS or localhost) or enter a **ZIP code**, or **city** and **state** (U.S.), then **Load forecast**.
+
+Light and dark themes follow the system setting. Theme colors, including the chart series, are custom properties at the top of `css/styles.css`. Run `npm test` to check their contrast.
 
 ## Deployment
 

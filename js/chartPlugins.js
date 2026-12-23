@@ -1,6 +1,7 @@
 /**
  * Chart.js plugins: day/night bands (exact transitions) + date strip on top chart.
- * Uses global SunCalc.getPosition for solar altitude (no extra chart deps).
+ * Uses global SunCalc.getPosition for solar altitude (no extra chart deps) and
+ * BetterWeatherTheme for colors, read on every draw so a redraw picks up the theme.
  */
 (function (global) {
   "use strict";
@@ -67,7 +68,8 @@
   function createDayNightBackgroundPlugin(hourStarts, lat, lon) {
     return {
       id: "betterWeatherDayNight",
-      beforeDatasetsDraw: function (chart) {
+      /* Before the gridlines, which the opaque shading would otherwise cover */
+      beforeDraw: function (chart) {
         if (!hourStarts || !hourStarts.length) return;
         var ctx = chart.ctx;
         var chartArea = chart.chartArea;
@@ -75,17 +77,16 @@
         if (!chartArea || !xScale) return;
 
         var n = chart.data.labels.length;
-        /* Dark chart panels: deeper night wash, slightly lifted day band */
-        var night = "rgba(15, 23, 42, 0.55)";
-        var day = "rgba(71, 85, 105, 0.28)";
 
         ctx.save();
+        ctx.fillStyle = BetterWeatherTheme.color("--night");
         for (var i = 0; i < n - 1; i++) {
           var t0 = hourStarts[i];
           var t1 = hourStarts[i + 1];
           var segs = segmentsForHour(t0, t1, lat, lon);
           for (var s = 0; s < segs.length; s++) {
             var seg = segs[s];
+            if (seg.day) continue;
             var xa = timeToX(chart, hourStarts, i, seg.t0);
             var xb = timeToX(chart, hourStarts, i, seg.t1);
             var left = Math.min(xa, xb);
@@ -93,7 +94,6 @@
             left = Math.max(left, chartArea.left);
             right = Math.min(right, chartArea.right);
             if (right <= left) continue;
-            ctx.fillStyle = seg.day ? day : night;
             ctx.fillRect(left, chartArea.top, right - left, chartArea.bottom - chartArea.top);
           }
         }
@@ -133,7 +133,7 @@
         ctx.save();
         ctx.font =
           '600 12px system-ui, "Outfit", "Segoe UI", sans-serif';
-        ctx.fillStyle = "#cbd5e1";
+        ctx.fillStyle = BetterWeatherTheme.color("--text");
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
 
@@ -186,7 +186,7 @@
         var DEG = Math.PI / 180;
 
         ctx.save();
-        ctx.strokeStyle = "rgba(203, 213, 225, 0.78)";
+        ctx.strokeStyle = BetterWeatherTheme.color("--text-muted");
         ctx.lineWidth = 1;
         ctx.lineJoin = "round";
         ctx.lineCap = "round";

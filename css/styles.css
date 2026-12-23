@@ -1,23 +1,75 @@
-/* Better Weather — dark brand, single-level cards, scroll affordances */
+/* Better Weather — light and dark themes, single-level cards, scroll affordances */
 
+/* Light is the default; dark overrides the same names below. js/theme.js reads
+   these for the charts, so chart colors belong here too. */
 :root {
-  --bg: #0c1118;
-  --bg-elevated: #141c28;
-  --border: rgba(255, 255, 255, 0.08);
-  --text: #e8edf4;
-  --text-muted: #94a3b8;
-  /* Muted amber-gold accent (less “default cyan AI”) */
-  --accent: #c9a227;
-  --accent-muted: rgba(201, 162, 39, 0.45);
-  --accent-soft: rgba(201, 162, 39, 0.14);
-  --danger: #f87171;
+  color-scheme: light dark;
+  --bg: #f1f5f9;
+  --card: #ffffff;
+  --night: #e6ecf4;
+  --border: #ccd6e1;
+  --text: #14212e;
+  --text-muted: #4b5c6e;
+  --accent: #1b5fae;
+  --on-accent: #ffffff;
+  --accent-muted: #7ba3d3;
+  --accent-soft: #e3edf9;
+  --danger-text: #991b1b;
+  --danger-bg: #fdecec;
+  --danger-border: #f0b4b4;
+  --shimmer: rgba(20, 33, 46, 0.06);
+  --shadow: 0 12px 40px rgba(20, 33, 46, 0.12);
+  --series-temperature: #c81e1e;
+  --series-dewpoint: #13703a;
+  --series-wind-chill: #1d4ed8;
+  --series-wind-speed: #8b24c4;
+  --series-wind-gust: #312e81;
+  --series-precip-chance: #8f5200;
+  --series-humidity: #13703a;
+  --series-sky-cover: #0369a1;
+  --series-rain-amount: #1d4ed8;
+  --series-rain-coverage: #13703a;
+  --series-thunder: #c81e1e;
+  --series-snow: #0369a1;
+  --series-freezing-rain: #7e22ce;
+  --series-sleet: #b43c0a;
   --radius: 12px;
   --page-gutter: 1rem;
   --font: "Outfit", system-ui, sans-serif;
-  --shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  --chart-surface: #1a2332;
-  --chart-surface-raised: #243047;
-  --chart-border-inner: rgba(201, 162, 39, 0.22);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10171f;
+    --card: #18222d;
+    --night: #111922;
+    --border: #304050;
+    --text: #edf2f7;
+    --text-muted: #a9b7c6;
+    --accent: #8cc4ff;
+    --on-accent: #0c1a29;
+    --accent-muted: #4a6f96;
+    --accent-soft: #1c3047;
+    --danger-text: #fecaca;
+    --danger-bg: #3a2027;
+    --danger-border: #6b3339;
+    --shimmer: rgba(255, 255, 255, 0.06);
+    --shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+    --series-temperature: #f87171;
+    --series-dewpoint: #4ade80;
+    --series-wind-chill: #60a5fa;
+    --series-wind-speed: #c084fc;
+    --series-wind-gust: #818cf8;
+    --series-precip-chance: #fbbf24;
+    --series-humidity: #4ade80;
+    --series-sky-cover: #38bdf8;
+    --series-rain-amount: #60a5fa;
+    --series-rain-coverage: #4ade80;
+    --series-thunder: #f87171;
+    --series-snow: #7dd3fc;
+    --series-freezing-rain: #d8b4fe;
+    --series-sleet: #fb923c;
+  }
 }
 
 @media (min-width: 640px) {
@@ -61,9 +113,7 @@ body {
   font-size: 1rem;
   line-height: 1.5;
   color: var(--text);
-  background: radial-gradient(1200px 600px at 10% -10%, #1e2a3d 0%, transparent 55%),
-    radial-gradient(900px 500px at 90% 0%, #0f172a 0%, transparent 50%), var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
 }
 
 .skip-link {
@@ -72,7 +122,7 @@ body {
   z-index: 999;
   padding: 0.5rem 1rem;
   background: var(--accent);
-  color: var(--bg);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -115,7 +165,7 @@ body {
   padding: 0.45rem 0.65rem;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--card);
 }
 
 .site-location-bar__text {
@@ -148,7 +198,7 @@ body {
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg-elevated);
+  background: var(--card);
   color: var(--text);
   box-shadow: var(--shadow);
 }
@@ -219,7 +269,7 @@ body {
 }
 
 .panel {
-  background: var(--bg-elevated);
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 1.25rem 1.25rem 1.5rem;
@@ -257,7 +307,7 @@ body {
   padding: 0.6rem 0.75rem;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--card);
   color: var(--text-muted);
   font-size: 0.9rem;
 }
@@ -269,9 +319,9 @@ body {
 }
 
 .discussion-status--error {
-  border-color: rgba(248, 113, 113, 0.35);
-  background: rgba(248, 113, 113, 0.12);
-  color: #fecaca;
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-text);
 }
 
 .discussion-meta {
@@ -289,7 +339,7 @@ body {
   padding: 0.35rem 0.6rem;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--card);
 }
 
 .discussion-meta__label {
@@ -315,7 +365,7 @@ body {
 .discussion-section {
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--bg-elevated);
+  background: var(--card);
 }
 
 .discussion-section > summary {
@@ -369,7 +419,7 @@ body {
   padding: 0.85rem 0.95rem;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: var(--bg-elevated);
+  background: var(--card);
   font-family: var(--font);
   font-size: 0.98rem;
   font-weight: 400;
@@ -412,6 +462,11 @@ body {
   background: var(--bg);
   color: var(--text);
   font: inherit;
+}
+
+.place-form input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 .place-form input[name="zip"] {
@@ -458,7 +513,7 @@ body {
 
 .btn--primary {
   background: var(--accent);
-  color: #0c1118;
+  color: var(--on-accent);
 }
 
 .btn--primary:hover:not(:disabled) {
@@ -498,9 +553,9 @@ body {
 }
 
 .status-banner--error {
-  background: rgba(248, 113, 113, 0.12);
-  border-color: rgba(248, 113, 113, 0.35);
-  color: #fecaca;
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
 }
 
 /* Skeleton loading */
@@ -513,8 +568,8 @@ body {
 .chart-skeleton__row {
   position: relative;
   border-radius: 8px;
-  background: var(--chart-surface);
-  border: 1px solid var(--chart-border-inner);
+  background: var(--card);
+  border: 1px solid var(--border);
   overflow: hidden;
 }
 
@@ -525,7 +580,7 @@ body {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.06) 50%,
+    var(--shimmer) 50%,
     transparent 100%
   );
   background-size: 200% 100%;
@@ -561,7 +616,7 @@ body {
 .chart-scroll-hint {
   margin: 0 0 0.5rem;
   font-size: 0.78rem;
-  color: var(--accent-muted);
+  color: var(--text-muted);
   letter-spacing: 0.02em;
 }
 
@@ -573,7 +628,7 @@ body {
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  scrollbar-color: var(--accent-muted) var(--chart-surface);
+  scrollbar-color: var(--accent-muted) var(--card);
   /* Fade cue: more content to the right. A mask works over any page background. */
   -webkit-mask-image: linear-gradient(to left, transparent 0, #000 40px);
   mask-image: linear-gradient(to left, transparent 0, #000 40px);
@@ -584,7 +639,7 @@ body {
 }
 
 .stacked-charts-scroll::-webkit-scrollbar-track {
-  background: var(--chart-surface);
+  background: var(--card);
   border-radius: 4px;
 }
 
@@ -620,11 +675,10 @@ body {
 }
 
 .stacked-charts__panel {
-  background: var(--chart-surface);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.5rem 0.65rem 0.35rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
   overflow: hidden;
 }
 
@@ -635,14 +689,8 @@ body {
   z-index: 4;
   margin: -0.5rem -0.65rem 0.4rem;
   padding: 0.5rem 0.65rem 0.45rem;
-  background: linear-gradient(
-      to bottom,
-      rgba(26, 35, 50, 0.98) 0%,
-      rgba(26, 35, 50, 0.92) 55%,
-      rgba(26, 35, 50, 0) 100%
-    ),
-    var(--chart-surface);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
 }
 
 .stacked-charts__label {
@@ -679,7 +727,7 @@ body {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 2px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid var(--border);
 }
 
 .stacked-charts__legend-text {
@@ -736,26 +784,11 @@ body {
   border-radius: 10px;
   padding: 0.85rem 1rem;
   min-height: 7.5rem;
-  background: var(--bg-elevated);
-}
-
-.period-card--day {
-  background: linear-gradient(
-      145deg,
-      rgba(201, 162, 39, 0.14) 0%,
-      transparent 48%
-    ),
-    var(--bg-elevated);
+  background: var(--card);
 }
 
 .period-card--night {
-  background: linear-gradient(
-      145deg,
-      rgba(99, 102, 241, 0.18) 0%,
-      rgba(30, 27, 75, 0.35) 42%,
-      var(--bg-elevated) 100%
-    ),
-    var(--bg-elevated);
+  background: var(--night);
 }
 
 .period-card__head {
