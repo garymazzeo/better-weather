@@ -1,4 +1,4 @@
-/* Better Weather — dark brand, chart instrument well, scroll affordances */
+/* Better Weather — dark brand, single-level cards, scroll affordances */
 
 :root {
   --bg: #0c1118;
@@ -12,12 +12,18 @@
   --accent-soft: rgba(201, 162, 39, 0.14);
   --danger: #f87171;
   --radius: 12px;
+  --page-gutter: 1rem;
   --font: "Outfit", system-ui, sans-serif;
   --shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
   --chart-surface: #1a2332;
   --chart-surface-raised: #243047;
-  --chart-well-bg: #0f141d;
   --chart-border-inner: rgba(201, 162, 39, 0.22);
+}
+
+@media (min-width: 640px) {
+  :root {
+    --page-gutter: 1.25rem;
+  }
 }
 
 *,
@@ -76,7 +82,7 @@ body {
 }
 
 .site-header {
-  padding: 2rem 1.25rem 1rem;
+  padding: 2rem var(--page-gutter) 1rem;
   border-bottom: 1px solid var(--border);
 }
 
@@ -209,7 +215,7 @@ body {
 .main {
   max-width: 960px;
   margin: 0 auto;
-  padding: 1.25rem 1.25rem 3rem;
+  padding: 1.25rem var(--page-gutter) 3rem;
 }
 
 .panel {
@@ -219,6 +225,11 @@ body {
   padding: 1.25rem 1.25rem 1.5rem;
   margin-bottom: 1.25rem;
   box-shadow: var(--shadow);
+}
+
+/* Forecast sections sit directly on the page; only their contents are cards */
+.forecast-section {
+  margin-bottom: 2.25rem;
 }
 
 .panel__title {
@@ -304,8 +315,7 @@ body {
 .discussion-section {
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.18);
-  overflow: hidden;
+  background: var(--bg-elevated);
 }
 
 .discussion-section > summary {
@@ -320,6 +330,12 @@ body {
 
 .discussion-section > summary::-webkit-details-marker {
   display: none;
+}
+
+.discussion-section > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 10px;
 }
 
 .discussion-section__title {
@@ -353,7 +369,7 @@ body {
   padding: 0.85rem 0.95rem;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--bg-elevated);
   font-family: var(--font);
   font-size: 0.98rem;
   font-weight: 400;
@@ -487,16 +503,11 @@ body {
   color: #fecaca;
 }
 
-.chart-stack-panel {
-  overflow: hidden;
-}
-
 /* Skeleton loading */
 .chart-skeleton {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  padding: 0.25rem 0 0.5rem;
 }
 
 .chart-skeleton__row {
@@ -547,43 +558,11 @@ body {
   height: 166px;
 }
 
-/* Instrument well: cohesive dark frame for charts */
-.chart-well {
-  background: var(--chart-well-bg);
-  border: 1px solid var(--chart-border-inner);
-  border-radius: 10px;
-  padding: 0.65rem 0.75rem 0.85rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
 .chart-scroll-hint {
   margin: 0 0 0.5rem;
   font-size: 0.78rem;
   color: var(--accent-muted);
   letter-spacing: 0.02em;
-}
-
-.stacked-charts-scroll-outer {
-  position: relative;
-  border-radius: 8px;
-}
-
-/* Fade cue: more content to the right */
-.stacked-charts-scroll-outer::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 40px;
-  pointer-events: none;
-  border-radius: 0 8px 8px 0;
-  background: linear-gradient(
-    to left,
-    var(--chart-well-bg) 0%,
-    rgba(15, 20, 29, 0) 100%
-  );
-  z-index: 1;
 }
 
 .stacked-charts-scroll {
@@ -595,6 +574,9 @@ body {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: var(--accent-muted) var(--chart-surface);
+  /* Fade cue: more content to the right. A mask works over any page background. */
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 40px);
+  mask-image: linear-gradient(to left, transparent 0, #000 40px);
 }
 
 .stacked-charts-scroll::-webkit-scrollbar {
@@ -611,9 +593,23 @@ body {
   border-radius: 4px;
 }
 
+/* The mask clips anything outside the scroller, so its own outline sits inside */
 .stacked-charts-scroll:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+
+/* Where supported, draw it on the unmasked wrapper instead so no edge fades */
+@supports selector(:has(*)) {
+  .stacked-charts-scroll:focus-visible {
+    outline: none;
+  }
+
+  .stacked-charts-scroll-outer:has(> .stacked-charts-scroll:focus-visible) {
+    border-radius: 8px;
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 .stacked-charts {
@@ -721,10 +717,16 @@ body {
   display: flex;
   gap: 0.75rem;
   overflow-x: auto;
-  padding: 0.25rem 0 0.75rem;
+  margin-top: 1rem;
+  padding: 0 0 0.75rem;
   scroll-snap-type: x mandatory;
-  scroll-padding: 0.5rem;
   -webkit-overflow-scrolling: touch;
+}
+
+.period-strip:focus-visible {
+  border-radius: 10px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .period-card {
@@ -734,17 +736,16 @@ body {
   border-radius: 10px;
   padding: 0.85rem 1rem;
   min-height: 7.5rem;
-  background: var(--bg);
+  background: var(--bg-elevated);
 }
 
 .period-card--day {
   background: linear-gradient(
       145deg,
       rgba(201, 162, 39, 0.14) 0%,
-      rgba(12, 17, 24, 0.92) 48%,
-      var(--bg) 100%
+      transparent 48%
     ),
-    var(--bg);
+    var(--bg-elevated);
 }
 
 .period-card--night {
@@ -752,9 +753,9 @@ body {
       145deg,
       rgba(99, 102, 241, 0.18) 0%,
       rgba(30, 27, 75, 0.35) 42%,
-      var(--bg) 100%
+      var(--bg-elevated) 100%
     ),
-    var(--bg);
+    var(--bg-elevated);
 }
 
 .period-card__head {
@@ -766,19 +767,12 @@ body {
 
 .period-card__icon-wrap {
   flex-shrink: 0;
-  width: 52px;
-  height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.22);
   color: var(--accent);
 }
 
 .period-card__icon-wrap svg {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   display: block;
 }
 
@@ -821,7 +815,7 @@ body {
 .site-footer {
   max-width: 960px;
   margin: 0 auto;
-  padding: 0 1.25rem 2rem;
+  padding: 0 var(--page-gutter) 2rem;
   font-size: 0.8rem;
   color: var(--text-muted);
 }
