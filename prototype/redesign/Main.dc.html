@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Better Weather forecast</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="--bg: {{c.bg}}; --card: {{c.card}}; --night: {{c.night}}; --line: {{c.line}}; --text: {{c.text}}; --muted: {{c.muted}}; --accent: {{c.accent}}; --on: {{c.on}}; color-scheme: {{mode}}; background: var(--bg); color: var(--text); font-family: Outfit, system-ui, sans-serif; font-size: 16px; line-height: 1.4; min-height: 100vh">
+<div style="max-width: 1040px; margin: 0 auto; padding: 24px 16px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 36px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px">
+<div>
+<h1 style="margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700">Chicago, IL</h1>
+<p style="margin: 4px 0 0; color: var(--muted); font-size: 15px">Better Weather · Sample data</p>
+</div>
+<button type="button" style="min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-weight: 600; cursor: pointer">Change location</button>
+</header>
+
+<section aria-label="Hourly forecast" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 21px; font-weight: 600">Hourly forecast</h2>
+<div style="position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px">
+<strong aria-live="polite" style="flex: 0 0 170px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums">{{when}}</strong>
+<input type="range" min="0" max="71" step="1" value="{{hour}}" onChange="{{slide}}" aria-label="Forecast hour" aria-valuetext="{{when}}" style="flex: 1 1 200px; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); cursor: pointer">
+<button type="button" onClick="{{now}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on); font: inherit; font-weight: 600; cursor: pointer">Now</button>
+</div>
+
+<sc-for list="{{charts}}" as="ch" hint-placeholder-count="4">
+<article style="background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden">
+<div style="padding: 12px 14px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<h3 style="margin: 0; font-size: 16px; font-weight: 600">{{ch.title}}</h3>
+<div style="display: flex; flex-wrap: wrap; gap: 4px 18px">
+<sc-for list="{{ch.series}}" as="s" hint-placeholder-count="2">
+<span style="display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--muted)"><span aria-hidden="true" style="width: 18px; height: 0; border-top: 3px {{s.line}} {{s.color}}"></span>{{s.name}}<b style="min-width: {{ch.valueWidth}}; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums">{{s.value}}</b></span>
+</sc-for>
+</div>
+</div>
+<div style="display: flex">
+<div aria-hidden="true" style="position: relative; flex: 0 0 40px; height: 212px; font-size: 12px; color: var(--muted)">
+<sc-for list="{{ch.ticks}}" as="t" hint-placeholder-count="3">
+<span style="position: absolute; right: 7px; top: {{t.top}}; transform: translateY(-50%)">{{t.label}}</span>
+</sc-for>
+</div>
+<div ref="{{ch.ref}}" onScroll="{{ch.scroll}}" style="flex: 1 1 0; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin">
+<div onPointerMove="{{hover}}" onPointerUp="{{tap}}" style="position: relative; width: 1152px; height: 212px; cursor: crosshair">
+<svg role="img" aria-label="{{ch.aria}}" width="1152" height="184" viewBox="0 0 1152 184" style="display: block">
+<path d="{{nightPath}}" fill="{{c.night}}"></path>
+<path d="{{ch.grid}}" stroke="{{c.line}}" stroke-width="1" fill="none"></path>
+<path d="{{ch.bars}}" fill="{{ch.c0}}"></path>
+<path d="{{ch.d2}}" stroke="{{ch.c2}}" stroke-width="2.5" stroke-dasharray="2 5" stroke-linecap="round" fill="none"></path>
+<path d="{{ch.d1}}" stroke="{{ch.c1}}" stroke-width="2.5" stroke-dasharray="8 5" fill="none"></path>
+<path d="{{ch.d0}}" stroke="{{ch.c0}}" stroke-width="3" stroke-linejoin="round" fill="none"></path>
+<path d="{{ch.p2}}" fill="{{ch.c2}}"></path>
+<path d="{{ch.p1}}" fill="{{ch.c1}}"></path>
+<path d="{{ch.p0}}" fill="{{ch.c0}}"></path>
+<path d="{{cursor}}" stroke="{{c.text}}" stroke-width="1.5" fill="none"></path>
+<path d="{{ch.dots}}" fill="{{c.card}}" stroke="{{c.text}}" stroke-width="2"></path>
+</svg>
+<sc-for list="{{ch.labels}}" as="n" hint-placeholder-count="12">
+<span aria-hidden="true" style="position: absolute; left: {{n.left}}; top: {{n.top}}; transform: translateX(-50%); font-size: 12px; line-height: 14px; font-weight: 600; color: {{n.color}}; text-shadow: {{halo}}; pointer-events: none">{{n.text}}</span>
+</sc-for>
+<sc-for list="{{hours}}" as="h" hint-placeholder-count="12">
+<span aria-hidden="true" style="position: absolute; top: 188px; left: {{h.left}}; transform: {{h.shift}}; font-size: 12px; font-weight: {{h.weight}}; color: {{h.color}}; white-space: nowrap">{{h.label}}</span>
+</sc-for>
+</div>
+</div>
+</div>
+</article>
+</sc-for>
+</section>
+
+<section aria-label="Next few days" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 21px; font-weight: 600">Next few days</h2>
+<div style="display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; scrollbar-width: thin">
+<sc-for list="{{periods}}" as="p" hint-placeholder-count="5">
+<article style="flex: 0 0 220px; scroll-snap-align: start; box-sizing: border-box; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: {{p.bg}}">
+<h3 style="margin: 0; font-size: 15px; font-weight: 500; color: var(--muted)">{{p.name}}</h3>
+<div style="display: flex; align-items: center; justify-content: space-between; margin: 6px 0">
+<strong style="font-size: 32px; line-height: 1.1; font-weight: 600">{{p.temp}}</strong>
+<svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="{{c.accent}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="{{p.icon}}"></path></svg>
+</div>
+<p style="margin: 0; font-size: 15px">{{p.text}}</p>
+</article>
+</sc-for>
+</div>
+</section>
+
+<section aria-label="Forecast discussion" style="display: flex; flex-direction: column; gap: 10px">
+<div>
+<h2 style="margin: 0; font-size: 21px; font-weight: 600">Forecast discussion</h2>
+<p style="margin: 2px 0 0; color: var(--muted); font-size: 15px">NWS Chicago · Issued Wed, Dec 23, 12:27 PM</p>
+</div>
+<details open style="background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px">
+<summary style="padding: 12px 0; font-weight: 600; cursor: pointer">Key messages</summary>
+<p style="margin: 0 0 14px; max-width: 68ch; line-height: 1.6">Rain showers end this evening as a cold front moves through. Temperatures fall quickly behind it, with gusty winds overnight and a much colder Thursday.</p>
+</details>
+<details style="background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px">
+<summary style="padding: 12px 0; font-weight: 600; cursor: pointer">Short term</summary>
+<p style="margin: 0 0 14px; max-width: 68ch; line-height: 1.6">Winds peak late this evening, then ease through Thursday morning. Skies gradually clear.</p>
+</details>
+<details style="background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px">
+<summary style="padding: 12px 0; font-weight: 600; cursor: pointer">Long term</summary>
+<p style="margin: 0 0 14px; max-width: 68ch; line-height: 1.6">Cold and mostly dry through Friday, with lows in the teens.</p>
+</details>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["system","light","dark"],"default":"system"},"$preview":{"width":1280,"height":1960}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { hour: 5, dark: false };
+    this.els = [];
+    this.refs_ = [0, 1, 2, 3].map((i) => (el) => { this.els[i] = el; });
+    this.data = this.makeData();
+  }
+  componentDidMount() {
+    this.mq = window.matchMedia('(prefers-color-scheme: dark)');
+    this.onMq = () => this.setState({ dark: this.mq.matches });
+    this.mq.addEventListener('change', this.onMq);
+    this.onMq();
+  }
+  componentWillUnmount() { if (this.mq) this.mq.removeEventListener('change', this.onMq); }
+  makeData() {
+    const d = { temp: [], dew: [], chill: [], wind: [], gust: [], rh: [], pop: [], sky: [], rain: [] };
+    for (let i = 0; i < 72; i++) {
+      const hr = (12 + i) % 24;
+      const f = 1 / (1 + Math.exp((i - 9) / 3.5));
+      const t = 17 + 38 * f + 5 * Math.cos((hr - 15) / 24 * 2 * Math.PI) * (1 - f);
+      const w = 14 + 10 * Math.exp(-Math.pow((i - 10) / 9, 2)) + 2 * Math.sin(i / 5);
+      const k = Math.pow(w, 0.16);
+      d.temp.push(Math.round(t));
+      d.dew.push(Math.round(t - 4 - 7 * (1 - f)));
+      d.chill.push(t <= 50 ? Math.round(35.74 + 0.6215 * t - 35.75 * k + 0.4275 * t * k) : null);
+      d.wind.push(Math.round(w));
+      d.gust.push(Math.round(w * 1.45));
+      d.rh.push(Math.round(62 + 26 * f + 4 * Math.sin(i / 4)));
+      d.pop.push(Math.round(4 + 82 * Math.exp(-Math.pow((i - 4) / 5, 2))));
+      d.sky.push(Math.round(32 + 66 * f + 14 * Math.sin(i / 7) * (1 - f)));
+      d.rain.push(Math.round(12 * Math.exp(-Math.pow((i - 4) / 3, 2))) / 100);
+    }
+    return d;
+  }
+  pick(hour, follow) {
+    hour = Math.max(0, Math.min(71, hour));
+    this.setState({ hour });
+    if (!follow) return;
+    const el = this.els.find(Boolean);
+    if (!el) return;
+    const x = hour * 16 + 8;
+    if (x < el.scrollLeft + 24 || x > el.scrollLeft + el.clientWidth - 24) {
+      const left = Math.max(0, x - el.clientWidth / 2);
+      this.els.forEach((e) => { if (e) e.scrollLeft = left; });
+    }
+  }
+  at(e) {
+    const r = e.currentTarget.getBoundingClientRect();
+    return Math.floor((e.clientX - r.left) / r.width * 72);
+  }
+  renderVals() {
+    const theme = this.props.theme ?? 'system';
+    const dark = theme === 'dark' || (theme === 'system' && this.state.dark);
+    const c = dark
+      ? { bg: '#10171f', card: '#18222d', night: '#111922', line: '#304050', text: '#edf2f7', muted: '#a9b7c6', accent: '#8cc4ff', on: '#0c1a29' }
+      : { bg: '#f1f5f9', card: '#ffffff', night: '#e6ecf4', line: '#ccd6e1', text: '#14212e', muted: '#4b5c6e', accent: '#1b5fae', on: '#ffffff' };
+    const pals = dark
+      ? [['#f87171', '#4ade80', '#60a5fa'], ['#c084fc', '#818cf8'], ['#fbbf24', '#4ade80', '#38bdf8'], ['#60a5fa']]
+      : [['#c81e1e', '#13703a', '#1d4ed8'], ['#8b24c4', '#312e81'], ['#8f5200', '#13703a', '#0369a1'], ['#1d4ed8']];
+    const d = this.data, hour = this.state.hour, H = 184;
+    const defs = [
+      { title: 'Temperature', min: -10, max: 68, ticks: [0, 20, 40, 60], unit: '°', s: [['Temperature', d.temp], ['Dewpoint', d.dew], ['Wind chill', d.chill]] },
+      { title: 'Wind', min: 0, max: 46, ticks: [0, 15, 30], unit: ' mph', s: [['Speed', d.wind], ['Gusts', d.gust]] },
+      { title: 'Rain chance, humidity and cloud', min: 0, max: 114, ticks: [0, 50, 100], unit: '%', s: [['Rain chance', d.pop], ['Humidity', d.rh], ['Cloud cover', d.sky]] },
+      { title: 'Rain amount', min: 0, max: 0.17, ticks: [0, 0.05, 0.1, 0.15], unit: ' in', bars: true, s: [['Per hour', d.rain]] },
+    ];
+    const styles = ['solid', 'dashed', 'dotted'];
+    const charts = defs.map((q, qi) => {
+      const pal = pals[qi];
+      const y = (v) => Math.round((H - 6 - (v - q.min) / (q.max - q.min) * (H - 12)) * 10) / 10;
+      const path = (a) => {
+        let out = '', pen = false;
+        a.forEach((v, i) => { if (v == null) { pen = false; return; } out += (pen ? 'L' : 'M') + (i * 16 + 8) + ' ' + y(v); pen = true; });
+        return out || 'M0 0';
+      };
+      const lines = q.bars ? [] : q.s.map((s) => path(s[1]));
+      const dots = q.bars ? '' : q.s.map((s) => s[1][hour]).filter((v) => v != null).map((v) => 'M' + (hour * 16 + 3) + ' ' + y(v) + 'a5 5 0 1 0 10 0a5 5 0 1 0 -10 0').join('');
+      const mark = q.unit === ' mph' || q.bars ? '' : q.unit;
+      const labels = [];
+      for (let i = 3; i < 72; i += 3) {
+        const pts = q.s.map((s, k) => ({ v: s[1][i], k })).filter((o) => o.v != null && !(q.bars && !o.v)).map((o) => ({ ...o, y: y(o.v) })).sort((a, b) => a.y - b.y);
+        const order = pts.length > 2 ? [pts[0], pts[2], pts[1]] : pts;
+        const used = [];
+        order.forEach((o, n) => {
+          const up = o.y - 19, down = o.y + 5;
+          const spot = (n === 1 ? [down, up] : [up, down]).find((t) => t >= 0 && t <= H - 14 && used.every((u) => Math.abs(u - t) >= 13));
+          if (spot == null) return;
+          used.push(spot);
+          labels.push({ left: (i * 16 + 8) + 'px', top: spot + 'px', color: pal[o.k], text: (q.bars ? o.v.toFixed(2) : o.v) + mark });
+        });
+      }
+      const pointPath = (a) => a ? a.map((v, i) => i % 3 || v == null ? '' : 'M' + (i * 16 + 5) + ' ' + y(v) + 'a3 3 0 1 0 6 0a3 3 0 1 0 -6 0').join('') || 'M0 0' : 'M0 0';
+      const pt = (k) => q.bars || !q.s[k] ? 'M0 0' : pointPath(q.s[k][1]);
+      return {
+        labels, p0: pt(0), p1: pt(1), p2: pt(2),
+        title: q.title,
+        aria: q.title + ' by hour. Use the forecast hour slider to read values.',
+        valueWidth: q.unit.length > 1 ? '56px' : '36px',
+        ref: this.refs_[qi],
+        scroll: (e) => { const l = e.currentTarget.scrollLeft; this.els.forEach((el) => { if (el && Math.abs(el.scrollLeft - l) > 1) el.scrollLeft = l; }); },
+        series: q.s.map((s, i) => ({ name: s[0], color: pal[i], line: styles[i], value: s[1][hour] == null ? '–' : (q.bars ? s[1][hour].toFixed(2) : s[1][hour]) + q.unit })),
+        ticks: q.ticks.map((t) => ({ label: String(t), top: y(t) + 'px' })),
+        grid: q.ticks.map((t) => 'M0 ' + y(t) + 'H1152').join(''),
+        bars: q.bars ? (q.s[0][1].map((v, i) => v ? 'M' + (i * 16 + 2) + ' ' + y(0) + 'V' + y(v) + 'h12V' + y(0) + 'z' : '').join('') || 'M0 0') : 'M0 0',
+        d0: lines[0] || 'M0 0', d1: lines[1] || 'M0 0', d2: lines[2] || 'M0 0',
+        c0: pal[0], c1: pal[1] || pal[0], c2: pal[2] || pal[0], dots: dots || 'M0 0',
+      };
+    });
+    const days = ['Wed, Dec 23', 'Thu, Dec 24', 'Fri, Dec 25', 'Sat, Dec 26'];
+    const clock = (h) => (h % 12 || 12) + (h < 12 ? ' AM' : ' PM');
+    const hours = [];
+    let nightPath = '';
+    for (let i = 0; i < 72; i++) {
+      const hr = (12 + i) % 24;
+      if (hr < 7 || hr >= 17) nightPath += 'M' + i * 16 + ' 0h16v184h-16z';
+      if (i % 6 === 0) hours.push({ label: hr === 0 ? days[Math.floor((12 + i) / 24)] : clock(hr), left: (i ? i * 16 + 8 : 2) + 'px', shift: i ? 'translateX(-50%)' : 'none', weight: hr === 0 ? 600 : 400, color: hr === 0 ? c.text : c.muted });
+    }
+    const rain = 'M7 15a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.4 1.6A3.3 3.3 0 0 1 17.500 15zM8 18l-1 3M12.500 18l-1 3M17 18l-1 3';
+    const wind = 'M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2 2 0 1 1-2 2';
+    const sun = 'M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400l1.400-1.400M17 7l1.400-1.400';
+    const moon = 'M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z';
+    return {
+      halo: [[1, 0], [-1, 0], [0, 1], [0, -1]].map((o) => o[0] + 'px ' + o[1] + 'px 2px ' + c.card).join(', '),
+      c, mode: dark ? 'dark' : 'light', hour, charts, hours, nightPath,
+      cursor: 'M' + (hour * 16 + 8) + ' 0V184',
+      when: days[Math.floor((12 + hour) / 24)].slice(0, 3) + ' ' + days[Math.floor((12 + hour) / 24)].slice(5) + ', ' + clock((12 + hour) % 24),
+      slide: (e) => this.pick(Number(e.target.value), true),
+      now: () => this.pick(0, true),
+      hover: (e) => { if (e.pointerType === 'mouse') this.pick(this.at(e), false); },
+      tap: (e) => this.pick(this.at(e), false),
+      periods: [
+        { name: 'This afternoon', temp: '53°', text: 'Rain showers', icon: rain, bg: c.card },
+        { name: 'Tonight', temp: '17°', text: 'Windy, much colder', icon: wind, bg: c.night },
+        { name: 'Thursday', temp: '22°', text: 'Partly sunny', icon: sun, bg: c.card },
+        { name: 'Thursday night', temp: '12°', text: 'Mostly clear', icon: moon, bg: c.night },
+        { name: 'Friday', temp: '22°', text: 'Mostly sunny', icon: sun, bg: c.card },
+        { name: 'Friday night', temp: '14°', text: 'Mostly clear', icon: moon, bg: c.night },
+        { name: 'Saturday', temp: '29°', text: 'Sunny', icon: sun, bg: c.card },
+        { name: 'Saturday night', temp: '21°', text: 'Mostly clear', icon: moon, bg: c.night },
+        { name: 'Sunday', temp: '35°', text: 'Breezy', icon: wind, bg: c.card },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>
