@@ -61,6 +61,13 @@ test("a label that would leave the plot moves to the other side, or is skipped",
   assert.equal(placeLabels([[label(50, 50)]], { ...area, top: 45, bottom: 55 }).length, 0);
 });
 
+test("a bar's label is never placed inside the bar", () => {
+  const bar = { ...label(50, 60), onBar: true };
+  const placed = placeLabels([[bar, label(50, 40)]], area);
+  assert.ok(placed.find((l) => l.onBar).baseline < 60);
+  assert.equal(placeLabels([[{ ...bar, y: 4 }]], area).length, 0);
+});
+
 test("labels at the ends of the timeline shift sideways to stay visible", () => {
   const [first, last] = placeLabels([[label(8, 50, 24)], [label(195, 50, 24)]], area);
   assert.equal(first.x, 12);

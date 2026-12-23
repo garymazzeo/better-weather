@@ -133,57 +133,42 @@ body {
 }
 
 .site-header {
-  padding: 2rem var(--page-gutter) 1rem;
   border-bottom: 1px solid var(--border);
 }
 
+/* Same width and side margins as .main */
 .site-header__inner {
-  max-width: 960px;
-  margin: 0 auto;
-}
-
-.site-header__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem 1.25rem;
-  margin-top: 1rem;
-}
-
-.site-header__brand {
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-
-.site-location-bar {
-  flex: 1 1 14rem;
-  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.65rem;
-  padding: 0.45rem 0.65rem;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--card);
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0.75rem var(--page-gutter);
 }
 
-.site-location-bar__text {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--text);
-  text-align: right;
-  line-height: 1.3;
-  flex: 1;
+/* The app name moves under the location when both don't fit on one line */
+.site-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.65rem;
   min-width: 0;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.site-title__location {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.site-title__location:not([hidden]) + .site-title__name {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 .btn--compact {
@@ -250,19 +235,6 @@ body {
   min-height: 1.5em;
 }
 
-.site-title {
-  margin: 0;
-  font-size: clamp(1.75rem, 4vw, 2.25rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.site-tagline {
-  margin: 0.35rem 0 0;
-  color: var(--text-muted);
-  font-size: 0.95rem;
-}
-
 .main {
   max-width: 960px;
   margin: 0 auto;
@@ -326,35 +298,9 @@ body {
 }
 
 .discussion-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 1rem;
-  margin-bottom: 0.85rem;
-}
-
-.discussion-meta__row {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 0.55rem;
-  padding: 0.35rem 0.6rem;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--card);
-}
-
-.discussion-meta__label {
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  margin: 0 0 0.85rem;
+  font-size: 0.9rem;
   color: var(--text-muted);
-  font-weight: 600;
-}
-
-.discussion-meta__value {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--text);
 }
 
 .discussion-sections {
@@ -732,6 +678,13 @@ body {
   border-top: 3px solid;
 }
 
+.stacked-charts__legend-bar {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
 .stacked-charts__legend-value {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -825,12 +778,18 @@ body {
   background: var(--text);
 }
 
+/* Except here, where bars would hide the marker */
+.stacked-charts__panel--wx .chart-marker {
+  z-index: 1;
+}
+
 .chart-plot canvas {
   position: relative;
   display: block;
 }
 
 .chart-ring {
+  z-index: 2;
   top: 0;
   width: 12px;
   height: 12px;

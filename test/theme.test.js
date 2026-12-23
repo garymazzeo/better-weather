@@ -69,7 +69,7 @@ for (const [name, theme] of Object.entries({ light, dark })) {
 test("every custom property used by the page and charts is defined", () => {
   const known = new Set([...Object.keys(light), "--chart-plot-width", "--plot-height"]);
   const app = read("js/app.js");
-  const names = [...app.matchAll(/lineSeries\(\s*"[^"]+",\s*[^"]+?(?:\("\w+"\))?,\s*"([\w-]+)"/g)];
+  const names = [...app.matchAll(/(?:line|bar)Series\(\s*"[^"]+",\s*[^"]+?(?:\("\w+"\))?,\s*"([\w-]+)"/g)];
   assert.equal(names.length, series.length);
   const used = [
     ...[...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]),

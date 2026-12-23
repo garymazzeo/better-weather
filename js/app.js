@@ -274,6 +274,8 @@
   /** Space above each plot: a row for the dates, then room for labels on high values. */
   var DATE_ROOM = 18;
   var LABEL_ROOM = 18;
+  /** Width of the card-colored stroke behind lines and labels that cross bars. */
+  var BAR_GAP = 7;
 
   /** Chart.js option that is looked up again on every chart update. */
   function themeColor(name) {
@@ -310,13 +312,13 @@
       var view = chartViews[i];
       view.marker.style.transform = "translateX(" + x + "px)";
       for (var j = 0; j < view.series.length; j++) {
-        var line = view.series[j];
-        var v = line.dataset.data[selectedHour];
-        line.value.textContent = BetterWeatherLabels.formatValue(line.dataset.valueFormat, v);
-        line.ring.hidden = v == null || isNaN(v);
-        if (!line.ring.hidden) {
-          line.ring.style.transform =
-            "translate(" + x + "px, " + line.scale.getPixelForValue(v) + "px)";
+        var entry = view.series[j];
+        var v = entry.dataset.data[selectedHour];
+        entry.value.textContent = BetterWeatherLabels.formatValue(entry.dataset.valueFormat, v);
+        entry.ring.hidden = v == null || isNaN(v);
+        if (!entry.ring.hidden) {
+          entry.ring.style.transform =
+            "translate(" + x + "px, " + entry.scale.getPixelForValue(v) + "px)";
         }
       }
     }
@@ -430,6 +432,10 @@
     return maxMph > 30 ? 10 : 5;
   }
 
+  function isBar(dataset) {
+    return dataset.type === "bar";
+  }
+
   function makePointValueLabelsPlugin(labelEveryH) {
     return {
       id: "betterWeatherPointValueLabels",
@@ -438,7 +444,8 @@
         ctx.save();
         ctx.font = '600 12px system-ui, "Outfit", sans-serif';
         ctx.textAlign = "center";
-        ctx.lineWidth = 3;
+        /* Labels can land on a bar, where they need a wider outline to be readable */
+        ctx.lineWidth = chart.data.datasets.some(isBar) ? BAR_GAP : 3;
         ctx.lineJoin = "round";
         ctx.strokeStyle = BetterWeatherTheme.color("--card");
 
@@ -456,6 +463,7 @@
               y: point.y,
               width: ctx.measureText(text).width,
               colorVar: ds.colorVar,
+              onBar: isBar(ds),
             });
           }
           columns.push(column);
@@ -483,16 +491,21 @@
   function addLegendEntry(ul, dataset) {
     var li = document.createElement("li");
     li.className = "stacked-charts__legend-item";
-    var line = document.createElement("span");
-    line.className = "stacked-charts__legend-line";
-    line.setAttribute("aria-hidden", "true");
-    line.style.borderTopColor = "var(" + dataset.colorVar + ")";
-    line.style.borderTopStyle = dataset.linePattern;
+    var sample = document.createElement("span");
+    sample.setAttribute("aria-hidden", "true");
+    if (isBar(dataset)) {
+      sample.className = "stacked-charts__legend-bar";
+      sample.style.backgroundColor = "var(" + dataset.colorVar + ")";
+    } else {
+      sample.className = "stacked-charts__legend-line";
+      sample.style.borderTopColor = "var(" + dataset.colorVar + ")";
+      sample.style.borderTopStyle = dataset.linePattern;
+    }
     var value = document.createElement("b");
     value.className = "stacked-charts__legend-value";
     /* Fixed room, so entries don't move around as values change */
     value.style.minWidth = BetterWeatherLabels.legendWidth(dataset.valueFormat) + "ch";
-    li.appendChild(line);
+    li.appendChild(sample);
     li.appendChild(document.createTextNode(dataset.label + " "));
     li.appendChild(value);
     ul.appendChild(li);
@@ -524,6 +537,7 @@
   function lineSeries(label, data, colorName, pattern, valueFormat, extra) {
     return Object.assign(
       {
+        type: "line",
         label: label,
         data: data,
         colorVar: "--series-" + colorName,
@@ -539,6 +553,51 @@
       extra
     );
   }
+
+  /** One bar per hour, drawn under any lines in the same chart. */
+  function barSeries(label, data, colorName, valueFormat) {
+    return {
+      type: "bar",
+      label: label,
+      data: data,
+      colorVar: "--series-" + colorName,
+      valueFormat: valueFormat,
+      backgroundColor: seriesColor,
+      categoryPercentage: 1,
+      barPercentage: 0.8,
+      order: 1,
+    };
+  }
+
+  /**
+   * Clears a gap in the bars around a line that crosses them, so the line stays
+   * readable. Bars it would hide, and hours where the line is at zero, are left whole.
+   */
+  var lineCasing = {
+    id: "betterWeatherLineCasing",
+    beforeDatasetDraw: function (chart, args) {
+      if (args.meta.type !== "line") return;
+      var values = chart.data.datasets[args.index].data;
+      var ctx = chart.ctx;
+      ctx.save();
+      ctx.beginPath();
+      chart.data.datasets.forEach(function (dataset, di) {
+        if (!isBar(dataset)) return;
+        chart.getDatasetMeta(di).data.forEach(function (bar, i) {
+          if (!values[i] || !(bar.height > BAR_GAP)) return;
+          ctx.rect(bar.x - bar.width / 2, bar.y, bar.width, bar.height);
+        });
+      });
+      ctx.clip();
+      ctx.strokeStyle = BetterWeatherTheme.color("--card");
+      ctx.lineWidth = BAR_GAP;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      args.meta.dataset.path(ctx);
+      ctx.stroke();
+      ctx.restore();
+    },
+  };
 
   /** Value scale: gridlines only, since fillAxis writes the numbers beside the scroller. */
   function valueScale(options, ticks) {
@@ -802,9 +861,7 @@
           : "Rain amount (NWS grid)";
         var qpfMax = seriesPositiveMax(qpfIn);
         datasetsD = [
-          lineSeries("Rain amount", qpfIn, "rain-amount", "solid", "amount", {
-            stepped: "before",
-          }),
+          barSeries("Rain amount", qpfIn, "rain-amount", "amount"),
         ];
         scalesD = {
           y: valueScale(
@@ -821,9 +878,7 @@
       } else {
         $("label-panel-d").textContent = "Rain & thunder (coverage)";
         datasetsD = [
-          lineSeries("Rain (coverage)", wxSeries("rain"), "rain-coverage", "solid", "coverage", {
-            stepped: "before",
-          }),
+          barSeries("Rain (coverage)", wxSeries("rain"), "rain-coverage", "coverage"),
         ];
         scalesD = { y: coverageScale() };
       }
@@ -844,7 +899,7 @@
           }
         );
       }
-      addChart("d", datasetsD, scalesD);
+      addChart("d", datasetsD, scalesD, [lineCasing]);
     }
 
     if (showE) {
@@ -899,13 +954,13 @@
       "<path d=\"M17 12h.8a3 3 0 0 0 .1-6 5 5 0 0 0-9.8 1.5A3 3 0 0 0 9 16h1.5\"/><path d=\"M10 17v1.5M12.5 17.5v1.5M15 17v1.5\"/></svg>",
     snow:
       WX_SVG +
-      "<path d=\"M16 12h1.2a4 4 0 0 0 .1-8 6 6 0 0 0-11.7 2A4 4 0 0 0 8 16h1\"/><path d=\"M12 17v3.5M9.8 18.8l4.4 2.2M14.2 18.8l-4.4 2.2\"/></svg>",
+      "<g transform=\"translate(0 1.4)\"><path d=\"M16 12h1.2a4 4 0 0 0 .1-8 6 6 0 0 0-11.7 2A4 4 0 0 0 8 16h1\"/><path d=\"M12 17v3.5M9.8 18.8l4.4 2.2M14.2 18.8l-4.4 2.2\"/></g></svg>",
     mix:
       WX_SVG +
-      "<path d=\"M16 12h1.2a4 4 0 0 0 .1-8 6 6 0 0 0-11.4 1.8A4 4 0 0 0 8 16h2\"/><path d=\"M11 17v2.5M13.5 18l-1 1.7\"/></svg>",
+      "<g transform=\"translate(0 1.5)\"><path d=\"M16 12h1.2a4 4 0 0 0 .1-8 6 6 0 0 0-11.4 1.8A4 4 0 0 0 8 16h2\"/><path d=\"M11 17v2.5M13.5 18l-1 1.7\"/></g></svg>",
     thunder:
       WX_SVG +
-      "<path d=\"M16 11h1.2a4 4 0 0 0 .1-8 6 6 0 0 0-11.7 2A4 4 0 0 0 8 15h3l-2 4h4l-2.5 5\"/></svg>",
+      "<g transform=\"translate(2 2.05) scale(.87)\" stroke-width=\"1.9\"><path d=\"M16 11h1.2a4 4 0 0 0 .1-8 6 6 0 0 0-11.7 2A4 4 0 0 0 8 15h3l-2 4h4l-2.5 5\"/></g></svg>",
     wind:
       WX_SVG +
       "<path d=\"M3 8h8a3 3 0 1 0-3-3M5 12h11a3 3 0 1 1-3 3M7 16h6\"/></svg>",
@@ -952,10 +1007,9 @@
   }
 
   function setLocationUiCompact(isCompact) {
-    var hero = $("section-location-hero");
-    var bar = $("site-location-bar");
-    if (hero) hero.hidden = !!isCompact;
-    if (bar) bar.hidden = !isCompact;
+    $("section-location-hero").hidden = isCompact;
+    $("location-summary").hidden = !isCompact;
+    $("btn-change-location").hidden = !isCompact;
   }
 
   function renderPeriodCards(container, forecastGeo) {
@@ -1023,11 +1077,7 @@
       city = rel.properties.city || "";
       state = rel.properties.state || "";
     }
-    var grid = props.gridId || "";
-    var line = "";
-    if (city || state) line = city + (city && state ? ", " : "") + state;
-    if (grid) line = (line ? line + " · " : "") + "Grid " + grid;
-    if (!line) line = "Forecast loaded";
+    var line = [city, state].filter(Boolean).join(", ") || "Forecast loaded";
     var el = $("location-summary");
     if (el) el.textContent = line;
     var heroRead = $("location-readout-hero");
@@ -1094,10 +1144,6 @@
       raw.hidden = true;
       raw.textContent = "";
     }
-    var off = $("discussion-office");
-    var iss = $("discussion-issued");
-    if (off) off.textContent = "—";
-    if (iss) iss.textContent = "—";
     setDiscussionStatus("", "");
   }
 
@@ -1230,8 +1276,6 @@
     if (!sec) return;
 
     var meta = $("discussion-meta");
-    var offEl = $("discussion-office");
-    var issEl = $("discussion-issued");
     var sectionsEl = $("discussion-sections");
     var rawEl = $("discussion-raw");
 
@@ -1240,9 +1284,11 @@
     var text = fields.productText || "";
 
     var wfo = wfoFromPoints(pointsData) || fields.office || fields.issuingOffice || "";
-    if (offEl) offEl.textContent = wfo || "—";
-    if (issEl) issEl.textContent = issued ? formatShortTime(issued) : "—";
-    if (meta) meta.hidden = false;
+    var metaParts = [wfo, issued && "Issued " + formatShortTime(issued)].filter(Boolean);
+    if (meta) {
+      meta.textContent = metaParts.join(" · ");
+      meta.hidden = !metaParts.length;
+    }
 
     var sections = parseAfdSections(text);
     if (sectionsEl) sectionsEl.innerHTML = "";

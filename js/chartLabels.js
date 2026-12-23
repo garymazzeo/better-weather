@@ -1,5 +1,5 @@
 /**
- * Text for chart values, and placement of the number labels along the lines.
+ * Text for chart values, and placement of the number labels on the charts.
  * No canvas or DOM access, so it can be tested in Node.
  */
 (function (global) {
@@ -42,7 +42,7 @@
     return FORMATS[format].toText(v) + FORMATS[format].unit;
   }
 
-  /** Text beside a point on the line, or "" for no label. */
+  /** Text beside a point or bar, or "" for no label. */
   function formatLabel(format, v) {
     var f = FORMATS[format];
     if (isMissing(v) || (v === 0 && !f.labelZero)) return "";
@@ -65,7 +65,8 @@
    * Choose a baseline for each label, above or below its point, so that none
    * overlap. A label that fits in neither place is left out. Labels at the ends
    * of the timeline move sideways to stay inside the area.
-   * @param {object[][]} columns - one array per labeled hour of {x, y, width}
+   * @param {object[][]} columns - one array per labeled hour of {x, y, width}, plus
+   *   onBar for a label that must stay above its point, because its bar is below
    * @param {object} area - {left, right, top, bottom} that labels must stay inside
    * @returns {object[]} the labels that fit, each with a baseline
    */
@@ -97,7 +98,8 @@
 
       order.forEach(function (label) {
         var spots = [label.y - ABOVE, label.y + BELOW];
-        if (label === bottom) spots.reverse();
+        if (label.onBar) spots.pop();
+        else if (label === bottom) spots.reverse();
         for (var i = 0; i < spots.length; i++) {
           if (!fits(label, spots[i])) continue;
           placed.push(Object.assign({}, label, { baseline: spots[i] }));
