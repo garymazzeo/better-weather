@@ -1,0 +1,210 @@
+
+000
+FXUS63 KDTX 231802
+AFDDTX
+
+Area Forecast Discussion
+National Weather Service Detroit/Pontiac MI
+102 PM EST Wed Dec 23 2026
+
+.KEY MESSAGES... 
+
+- A round of showers is expected tonight along a cold front with a 
+  low chance for isolated strong to severe storms. 
+
+- A Wind Advisory is in effect tonight through 7 PM Thursday for 
+strong wind gusts up to 45 mph (locally higher possible), with gusts 
+of 40 to 45 mph remaining possible on Friday. 
+
+- Lake-enhanced snow showers develop Thursday afternoon and evening, 
+with a dusting to 2 inches (locally 3 inches) possible across the 
+Tri-Cities region, transitioning to flurries or very light snow 
+showers Thursday night into Friday.
+
+&&
+
+.AVIATION...
+
+Widespread IFR CIGs across the region with a few pockets of low MVFR 
+as moisture continues to stream in from the south with gusty south-
+southeasterly winds today. Early morning band of showers has largely 
+cleared the terminal corridor, but there is hints of a lingering 
+trough axis keeping some light rain or drizzle around PTK at 
+issuance time which should clear soon. Next round of scattered 
+showers will lift into the area this afternoon around 21Z and will 
+last a couple hours with a second period of showers along the cold 
+front later this evening. Seems like the frontal showers could offer 
+less coverage so will prob30 those for now. Gusty southeasterly 
+winds today into tonight will flip around to the southwest tonight 
+behind the front and increase into Thursday morning exceeding 30 
+knots. Boundary layer mixing in the afternoon will further increase 
+gusts which could approach 40 knots in the afternoon. 
+
+DTW Convection...There will be a window of thunderstorm potential 
+later this evening ahead of a strong cold front, most likely between 
+03z and 07z. Confidence is not high enough to include in the TAF at 
+this time. Sustained SW winds (220 degrees) behind the frontal 
+passage increase toward 20 knots with gusts of 35 to 40 knots 
+through Thursday morning.
+
+.DTW THRESHOLD PROBABILITIES...
+
+* High confidence in cigs aob 5000 feet today and tonight. Low on 
+  Thursday. 
+
+* High confidence in rain as ptype through tonight. 
+
+* Low to medium chance for thunderstorms this evening.
+
+&&
+
+.PREV DISCUSSION...
+Issued at 240 AM EST Wed Dec 23 2026
+
+DISCUSSION...
+
+An amplified North American trough axis is exiting east of the 
+Rockies early this morning, with consolidation of upper-level PV at 
+the base of the trough over the western Gulf Coast states. Rapid 
+cyclogenesis will take place today and tonight as a deepening 
+surface low tracks out of Missouri and through eastern Wisconsin. 
+The majority of models indicate deepening just short of 
+meteorological bomb status, though it remains an impressive system. 
+A 6-hr max height fall center exceeding 150 m is progged to track 
+through Lake Michigan and far eastern Lake Superior Thursday morning.
+
+The lead moisture surge and warm front will lead to soaking rainfall 
+this morning into the early afternoon hours, with 6-hr rainfall 
+rates in the 0.3 to 0.6 inch range. Although there may be a 
+significant break or lull in showers late this afternoon, 850 mb 
+dewpoints surge to 8 to 9C by this evening-record moisture territory 
+for the last half of December. However, the main moisture axis looks 
+to remain just east over the eastern Great Lakes.
+
+Another round of showers arrives before and with the frontal passage 
+centered around or shortly after midnight. There is a couple hundred
+J/kg of SBCAPE progged by several models, which draws concern for 
+enhanced wind gusts, with SPC still highlighting a 2 percent chance 
+of a tornado given the high degree of low-level wind shear. Both of 
+our December tornadoes had surface dewpoints reaching the mid-50s (on
+Dec 23, 2015, at DTW) and upper 50s (for the Dec 6th weak tornado). 
+It looks like we will get into the mid-50s with this system, though a
+surface-based inversion may be just enough to prevent severe storms.
+Higher-than-forecast surface temperatures and dewpoints would help 
+erode the inversion and increase severe potential, while cooler 
+readings would further limit the threat.
+
+Regardless, with the frontal passage and stout low-level cold 
+advection (925 mb temps dropping from the lower teens to negative 
+mid-single digits Celsius from 00Z Thursday to 12Z Thursday), wind 
+gusts will be flirting with 45 mph as the top of the mixed boundary 
+layer taps into 45 to 50 knots aloft-continuing throughout the day 
+on Thursday as well. MAV guidance indicates sustained winds of 24 
+knots at MBS (a touch short of the 25 knots I'd like to see from a 
+historical perspective); however, local probabilistic guidance 
+indicates mean wind gusts of 37+ knots, which is close enough. As 
+such, we felt compelled to go with a Wind Advisory late this evening-
+tonight (capturing some enhanced winds from convective showers and 
+the frontal passage) and through the entire day tomorrow (until 10 
+PM), as boundary-layer heights often get deeper than forecast in 
+this scenario. There is a reasonable chance the Wind Advisory may 
+have to be re-issued or extended into Friday as we get into the 
+heart of the cold air underneath the upper-level trough. Local 
+guidance is indicating even slightly higher wind probabilities with 
+the westerly flow Friday morning, though we are not fully convinced 
+just yet given the low being far removed over James Bay and the 
+resulting pressure gradient over Lower Michigan.
+
+Speaking of the cold air, 850 mb temps lowering into the negative 
+lower teens by Thursday afternoon and persisting into Friday will be 
+conducive for some lake-enhanced activity. However, the 700 mb cold 
+pool and mid-level support exit southern Lower Michigan Thursday 
+night. While there is mid-level support Thursday afternoon and early 
+evening, the low-level southwest flow is not ideal except for the 
+Tri-Cities region. For that area, expect a dusting to 2 inches of 
+snow with isolated 3-inch totals possible, as the snow squall 
+parameter is running high as well. As winds become a bit more 
+westerly Thursday night into Friday, shallow cloud depths will 
+likely only promote flurries or very light snow showers for most of 
+the area.
+
+MARINE...
+
+A strong low pressure system lifts northward into the western Great 
+Lakes through the course of the day. Strengthening south to 
+southeast gradient wind reaches the 20 to 25 kt range late this 
+morning into the afternoon with gusts of 30 kt. Increasing warmth 
+maintains stable conditions over the lakes which limits the 
+probability for gales to less than 30% today. Small Craft Advisories 
+are in effect for the Lake Huron nearshore waters where wave heights 
+quickly build in excess of 4 feet later this morning. Meanwhile, 
+widespread rain will accompany this system through the day.
+
+A powerful cold front sweeps across the region late tonight and 
+early Thursday morning with a line of gusty showers along it. Wind 
+direction shifts to southwest behind the front with cold advection 
+quickly inducing deeper mixing and increasing likelihood for 
+widespread gales. A Gale Warning is in effect for all marine areas. 
+Given longer fetch, strong gales are expected across Saginaw Bay and 
+downwind areas into central Lake Huron where peak gusts of 40 to 45 
+kt will be most likely Thursday afternoon and evening. Low water 
+levels may be a concern for safe navigation for Saginaw Bay and 
+western Lake Erie.
+
+A relative lull in wind magnitude occurs Thursday night but another 
+uptick in wind speed is expected Friday as a secondary cold front 
+tracks through. Thus, the Gale Warning continues through Friday 
+night. The degree of cold air arriving makes periods of lake effect 
+snow squalls likely through this period as well. Gales are forecast 
+to subside by Saturday but a weak clipper system will maintain 
+breezy southwest flow to start the weekend.
+
+CLIMATE...
+
+Record high max temperatures for December 23rd:
+
+Detroit: 59 Degrees (Set in 2015)
+Flint:   62 Degrees (Set in 2015)
+Saginaw: 62 Degrees (Set in 2015)
+
+&&
+
+.DTX WATCHES/WARNINGS/ADVISORIES...
+MI...Wind Advisory from 10 PM this evening to 10 PM EST Thursday for 
+     MIZ047>049-053>055-060>063-068>070-075-076-082-083.
+
+Lake Huron...Gale Warning from 7 AM Thursday to 4 AM EST Saturday for LHZ361.
+
+     Gale Warning from 9 PM this evening to 4 AM EST Saturday for LHZ362-
+     363.
+
+     Small Craft Advisory until 4 AM EST Thursday for LHZ421.
+
+     Gale Warning from 4 AM Thursday to 4 AM EST Saturday for LHZ421-422.
+
+     Low Water Advisory from 4 AM to 10 PM EST Thursday for LHZ422.
+
+     Small Craft Advisory until 10 PM EST this evening for LHZ441>443.
+
+     Gale Warning from 10 PM this evening to midnight EST Friday night 
+     for LHZ441>443-462>464.
+
+Lake St Clair...Gale Warning from 4 AM Thursday to 9 PM EST Friday for LCZ460.
+
+Michigan waters of Lake Erie...Gale Warning from midnight tonight to 9 PM EST Friday for LEZ444.
+
+     Low Water Advisory from 4 AM Thursday to 4 AM EST Saturday for 
+     LEZ444.
+
+&&
+
+$$
+
+AVIATION.....DRK
+DISCUSSION...SF
+MARINE.......TF
+CLIMATE......SF
+
+
+You can obtain your latest National Weather Service forecasts online
+at www.weather.gov/detroit.

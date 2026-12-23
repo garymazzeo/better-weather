@@ -1,0 +1,101 @@
+
+000
+FXUS65 KBYZ 231118
+AFDBYZ
+
+Area Forecast Discussion...Updated
+National Weather Service Billings MT 
+418 AM MST Wed Dec 23 2026
+
+.KEY MESSAGES...
+
+- Coldest temperatures so far this season early this morning; in
+  the single digits for most.
+
+- Strong gap winds are expected along the Beartooth Foothills from
+  Livingston to Nye Thursday into early Friday. Potential for wind
+  gusts to exceed 70 mph (40% chance). 
+
+- Seasonally mild temperatures Christmas Day through the holiday 
+  weekend, with periods of mountain snow showers.
+
+&&
+
+.DISCUSSION...
+
+Today through Tuesday...
+
+Some of the coldest temperatures of the season are expected early 
+this morning, with lows in the single digits for most locations. 
+Highs today will generally be in the 20s, warming to 30s for 
+Thursday under an upper level ridge. This ridge will also keep 
+conditions dry through the first half of Thursday.
+
+The second half of Thursday into early Friday will see strong 
+winds return to the western foothills as ensembles indicate a 
+very favorable pressure gradient for gap winds over the Livingston
+to Nye are near 20 mb Thursday afternoon into Friday morning. 
+Additionally, 700 mb winds are expected to increase to 50 to 60 
+kts, bringing an increased risk for strong winds from Big Timber 
+to Harlowton. A limiting factor for stronger winds along the Big 
+Timber to Harlowton corridor is a surface inversion hindering the 
+stronger upper level winds from mixing to the surface. Currently,
+Big Timber has a 40% chance of gusts greater than 60 mph and
+Harlowton has a 50% chance. Livingston has a 40% chance for a gust
+greater than 70 mph.
+
+Late Thursday into early next week will see upper level ridging,
+with occasional weak shortwaves allowing for light mountain snow 
+showers (40-80% chance). Highs will be in the 30s to low 40s,
+including Christmas Day. Archer
+
+.AVIATION...
+
+12z Aviation/TAF discussion...
+
+MVFR stratus lingers over SE Montana into the Black Hills at this
+time. Satellite shows fairly quick diminishment of this activity
+and expect dissipation by 15-16z. Cloud cover continues over area
+mountains and foothills. In the foothills (KLVM/KSHR) ceilings
+remain VFR (5-7kft AGL) but there is obscuration of the higher
+terrain. This activity will likewise diminish this morning. Expect
+mostly sunny conditions by mid-day today, with VFR conditions
+prevailing through tonight. Winds will be breezy (gusts 15-25kts)
+today. Winds over the western foothills will increase this
+evening, with gusts 40-50kts developing at KLVM by 24/10z. As a
+strong north-south oriented jet stream moves over the area, models
+are advertising low level wind shear to develop across the area,
+with northwest winds in the 30-40kt range sitting just above the
+surface inversion. Chambers
+
+&&
+
+.PRELIMINARY POINT TEMP/POPS...
+
+    Tdy Thu     Fri     Sat     Sun     Mon     Tue     
+-------------------------------------------------------
+BIL 026 015/035 028/039 024/038 025/040 023/037 020/036
+    0/U 00/U    00/B    00/B    00/B    00/U    00/B
+LVM 021 013/033 025/035 020/035 025/036 018/035 019/038
+    0/U 00/N    02/J    10/U    12/J    10/U    00/B
+HDN 028 011/039 025/043 021/042 019/042 019/040 014/038
+    0/U 00/B    00/B    00/U    00/B    00/U    00/B
+MLS 026 007/038 028/044 022/042 020/043 021/040 017/041
+    0/U 00/U    00/B    00/U    00/B    00/U    00/B
+4BQ 025 012/038 028/044 025/042 023/043 025/040 021/042
+    0/U 00/U    00/B    00/U    00/B    00/U    00/B
+BHK 022 003/032 022/041 019/040 019/042 019/038 016/039
+    0/N 00/U    00/N    00/U    00/B    00/U    00/B
+SHR 025 008/042 023/042 019/042 019/040 018/040 016/041
+    0/N 00/U    01/B    20/U    02/J    10/U    00/B
+
+&&
+
+.BYZ WATCHES/WARNINGS/ADVISORIES...
+MT...None.
+WY...None.
+
+&&
+
+$$
+weather.gov/billings

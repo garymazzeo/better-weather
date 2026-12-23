@@ -1215,7 +1215,8 @@
       break;
     }
 
-    return lines.join("\n").trim();
+    /* Keep the first line's indent, which can line up a table's header */
+    return lines.join("\n").replace(/^(?:\s*\n)+/, "").trimEnd();
   }
 
   function parseAfdSections(productText) {
@@ -1271,6 +1272,39 @@
     return afdProduct;
   }
 
+  /** Discussion text comes from outside, so it is only ever added as text. */
+  function renderDiscussionText(container, text) {
+    container.textContent = "";
+    var list = null;
+    BetterWeatherDiscussion.parse(text).forEach(function (block) {
+      if (block.type === "bullet") {
+        if (!list) {
+          list = document.createElement("ul");
+          list.className = "discussion-list";
+          container.appendChild(list);
+        }
+        var item = document.createElement("li");
+        item.style.setProperty("--level", block.level);
+        var marker = document.createElement("span");
+        marker.className = "discussion-list__marker";
+        marker.textContent = block.marker + " ";
+        var itemText = document.createElement("span");
+        itemText.textContent = block.text;
+        item.appendChild(marker);
+        item.appendChild(itemText);
+        list.appendChild(item);
+        return;
+      }
+      list = null;
+      var isTable = block.type === "preformatted";
+      var el = document.createElement(isTable ? "pre" : "p");
+      el.textContent = block.text;
+      /* Lets the keyboard scroll a wide table */
+      if (isTable) el.tabIndex = 0;
+      container.appendChild(el);
+    });
+  }
+
   function renderAfd(pointsData, afdProduct) {
     var sec = $("section-discussion");
     if (!sec) return;
@@ -1321,8 +1355,8 @@
         });
 
         var body = document.createElement("div");
-        body.className = "discussion-section__body";
-        body.textContent = s.body;
+        body.className = "discussion-section__body discussion-text";
+        renderDiscussionText(body, s.body);
 
         details.appendChild(summary);
         details.appendChild(body);
@@ -1337,7 +1371,7 @@
 
     // Fallback: raw text
     if (rawEl) {
-      rawEl.textContent = String(text || "").trim();
+      renderDiscussionText(rawEl, text);
       rawEl.hidden = false;
     }
     if (sectionsEl) sectionsEl.hidden = true;
