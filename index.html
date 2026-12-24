@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>Better Weather — NWS forecast</title>
     <meta
       name="description"
@@ -21,23 +22,19 @@
 
     <header class="site-header">
       <div class="site-header__inner">
-        <div class="site-header__row">
-          <div class="site-header__brand">
-            <h1 class="site-title">Better Weather</h1>
-            <p class="site-tagline">National Weather Service · grid forecast · ~7 days</p>
-          </div>
-          <div class="site-location-bar" id="site-location-bar" hidden>
-            <p class="site-location-bar__text" id="location-summary">Set your location</p>
-            <button
-              type="button"
-              class="btn btn--secondary btn--compact"
-              id="btn-change-location"
-              aria-haspopup="dialog"
-            >
-              Change
-            </button>
-          </div>
-        </div>
+        <h1 class="site-title">
+          <span class="site-title__location" id="location-summary" hidden></span>
+          <span class="site-title__name">Better Weather</span>
+        </h1>
+        <button
+          type="button"
+          class="btn btn--secondary btn--compact"
+          id="btn-change-location"
+          aria-haspopup="dialog"
+          hidden
+        >
+          Change
+        </button>
       </div>
     </header>
 
@@ -155,6 +152,18 @@
 
       <section
         class="forecast-section"
+        aria-labelledby="periods-heading"
+        id="section-periods"
+        hidden
+      >
+        <h2 id="periods-heading" class="panel__title">At a glance</h2>
+        <p class="panel__sub">12-hour periods · scroll horizontally</p>
+        <div class="period-strip" id="period-strip" role="list"></div>
+        <p class="records-source" id="records-source"></p>
+      </section>
+
+      <section
+        class="forecast-section"
         aria-labelledby="chart-heading"
         id="section-chart"
         hidden
@@ -168,108 +177,239 @@
           <div class="chart-skeleton__row chart-skeleton__row--temp" aria-hidden="true"></div>
           <div class="chart-skeleton__row chart-skeleton__row--wind" aria-hidden="true"></div>
           <div class="chart-skeleton__row chart-skeleton__row--humidity" aria-hidden="true"></div>
-          <div class="chart-skeleton__row chart-skeleton__row--wx" aria-hidden="true"></div>
-          <div class="chart-skeleton__row chart-skeleton__row--ice" aria-hidden="true"></div>
+          <div class="chart-skeleton__row chart-skeleton__row--precipitation" aria-hidden="true"></div>
         </div>
 
         <div id="chart-well" hidden>
           <p class="chart-scroll-hint" id="chart-scroll-hint">
-            Scroll sideways for the full timeline
+            Point at or tap a chart to select an hour. Scroll sideways for the full timeline.
           </p>
-          <div class="stacked-charts-scroll-outer">
+          <div class="hour-bar">
+            <strong class="hour-bar__when" id="hour-when"></strong>
+            <input
+              class="hour-bar__slider"
+              id="hour-slider"
+              type="range"
+              min="0"
+              max="0"
+              value="0"
+              aria-label="Forecast hour"
+            />
+            <button type="button" class="btn btn--primary hour-bar__now" id="btn-now">Now</button>
+          </div>
+          <div class="stacked-charts" id="stacked-charts">
             <div
-              class="stacked-charts-scroll"
-              id="stacked-charts-scroll"
-              tabindex="0"
-              role="region"
-              aria-label="Hourly forecast charts"
-              aria-describedby="chart-scroll-hint"
+              class="stacked-charts__panel stacked-charts__panel--temp"
+              id="wrap-panel-a"
+              hidden
             >
-              <div class="stacked-charts" id="stacked-charts">
+              <div class="stacked-charts__head">
+                <p class="stacked-charts__label">Temperature, dewpoint, wind chill (°F)</p>
+                <ul class="stacked-charts__legend-items" id="legend-panel-a"></ul>
+              </div>
+              <div class="stacked-charts__row">
+                <div class="chart-axis" aria-hidden="true"></div>
                 <div
-                  class="stacked-charts__panel stacked-charts__panel--temp"
-                  id="wrap-panel-a"
-                  hidden
+                  class="chart-scroll"
+                  tabindex="0"
+                  role="group"
+                  aria-label="Temperature by hour"
+                  aria-describedby="chart-scroll-hint"
                 >
-                  <div class="stacked-charts__head">
-                    <p class="stacked-charts__label">Temperature, dewpoint, wind chill (°F)</p>
-                    <ul class="stacked-charts__legend-items" id="legend-panel-a"></ul>
-                  </div>
-                  <div class="stacked-charts__canvas-wrap">
-                    <canvas id="chart-panel-a" aria-label="Temperature chart"></canvas>
+                  <div class="chart-plot">
+                    <div class="chart-night"></div>
+                    <div class="chart-marker"></div>
+                    <canvas id="chart-panel-a" role="img" aria-label="Temperature chart"></canvas>
                   </div>
                 </div>
+              </div>
+            </div>
+            <div
+              class="stacked-charts__panel stacked-charts__panel--wind"
+              id="wrap-panel-b"
+              hidden
+            >
+              <div class="stacked-charts__head">
+                <p class="stacked-charts__label">
+                  Wind speed & gusts (mph) · hourly wind lines (direction blows; strokes ~12 mph)
+                </p>
+                <ul class="stacked-charts__legend-items" id="legend-panel-b"></ul>
+              </div>
+              <div class="stacked-charts__row">
+                <div class="chart-axis" aria-hidden="true"></div>
                 <div
-                  class="stacked-charts__panel stacked-charts__panel--wind"
-                  id="wrap-panel-b"
-                  hidden
+                  class="chart-scroll"
+                  tabindex="0"
+                  role="group"
+                  aria-label="Wind by hour"
+                  aria-describedby="chart-scroll-hint"
                 >
-                  <div class="stacked-charts__head">
-                    <p class="stacked-charts__label">
-                      Wind speed & gusts (mph) · hourly wind lines (direction blows; strokes ~12 mph)
-                    </p>
-                    <ul class="stacked-charts__legend-items" id="legend-panel-b"></ul>
-                  </div>
-                  <div class="stacked-charts__canvas-wrap">
-                    <canvas id="chart-panel-b" aria-label="Wind chart"></canvas>
+                  <div class="chart-plot">
+                    <div class="chart-night"></div>
+                    <div class="chart-marker"></div>
+                    <canvas id="chart-panel-b" role="img" aria-label="Wind chart"></canvas>
                   </div>
                 </div>
+              </div>
+            </div>
+            <div
+              class="stacked-charts__panel stacked-charts__panel--humidity"
+              id="wrap-panel-c"
+              hidden
+            >
+              <div class="stacked-charts__head">
+                <p class="stacked-charts__label">
+                  Relative humidity, precip chance, sky cover<span id="label-thunder">, thunder</span> (%)
+                </p>
+                <ul class="stacked-charts__legend-items" id="legend-panel-c"></ul>
+              </div>
+              <div class="stacked-charts__row">
+                <div class="chart-axis" aria-hidden="true"></div>
                 <div
-                  class="stacked-charts__panel stacked-charts__panel--humidity"
-                  id="wrap-panel-c"
-                  hidden
+                  class="chart-scroll"
+                  tabindex="0"
+                  role="group"
+                  aria-label="Percentages by hour"
+                  aria-describedby="chart-scroll-hint"
                 >
-                  <div class="stacked-charts__head">
-                    <p class="stacked-charts__label">
-                      Relative humidity, precip chance, sky cover (%)
-                    </p>
-                    <ul class="stacked-charts__legend-items" id="legend-panel-c"></ul>
-                  </div>
-                  <div class="stacked-charts__canvas-wrap">
-                    <canvas id="chart-panel-c" aria-label="Humidity and sky chart"></canvas>
+                  <div class="chart-plot">
+                    <div class="chart-night"></div>
+                    <div class="chart-marker"></div>
+                    <canvas id="chart-panel-c" role="img" aria-label="Humidity, precipitation chance and sky chart"></canvas>
                   </div>
                 </div>
-                <div
-                  class="stacked-charts__panel stacked-charts__panel--wx"
-                  id="wrap-panel-d"
-                  hidden
-                >
-                  <div class="stacked-charts__head">
-                    <p class="stacked-charts__label" id="label-panel-d">Rain and thunder</p>
-                    <ul class="stacked-charts__legend-items" id="legend-panel-d"></ul>
-                  </div>
-                  <div class="stacked-charts__canvas-wrap">
-                    <canvas id="chart-panel-d" aria-label="Rain and thunder chart"></canvas>
+              </div>
+            </div>
+            <div
+              class="stacked-charts__panel stacked-charts__panel--precipitation"
+              id="wrap-precipitation"
+              hidden
+            >
+              <div class="stacked-charts__head">
+                <p class="stacked-charts__label">Precipitation</p>
+                <p class="precipitation-none" id="precipitation-none" hidden>
+                  No precipitation expected
+                </p>
+              </div>
+              <div class="precipitation-row" id="wrap-panel-rain" hidden>
+                <ul class="stacked-charts__legend-items" id="legend-panel-rain"></ul>
+                <div class="stacked-charts__row">
+                  <div class="chart-axis" aria-hidden="true"></div>
+                  <div
+                    class="chart-scroll"
+                    tabindex="0"
+                    role="group"
+                    aria-label="Rain likelihood by hour"
+                    aria-describedby="chart-scroll-hint"
+                  >
+                    <div class="chart-plot">
+                      <div class="chart-night"></div>
+                      <div class="chart-marker"></div>
+                      <canvas id="chart-panel-rain" role="img" aria-label="Rain likelihood chart"></canvas>
+                    </div>
                   </div>
                 </div>
-                <div
-                  class="stacked-charts__panel stacked-charts__panel--ice"
-                  id="wrap-panel-e"
-                  hidden
-                >
-                  <div class="stacked-charts__head">
-                    <p class="stacked-charts__label">Snow, freezing rain, sleet</p>
-                    <ul class="stacked-charts__legend-items" id="legend-panel-e"></ul>
+              </div>
+              <div class="precipitation-row" id="wrap-panel-snow" hidden>
+                <ul class="stacked-charts__legend-items" id="legend-panel-snow"></ul>
+                <div class="stacked-charts__row">
+                  <div class="chart-axis" aria-hidden="true"></div>
+                  <div
+                    class="chart-scroll"
+                    tabindex="0"
+                    role="group"
+                    aria-label="Snow likelihood by hour"
+                    aria-describedby="chart-scroll-hint"
+                  >
+                    <div class="chart-plot">
+                      <div class="chart-night"></div>
+                      <div class="chart-marker"></div>
+                      <canvas id="chart-panel-snow" role="img" aria-label="Snow likelihood chart"></canvas>
+                    </div>
                   </div>
-                  <div class="stacked-charts__canvas-wrap stacked-charts__canvas-wrap--tallx">
-                    <canvas id="chart-panel-e" aria-label="Winter precipitation chart"></canvas>
+                </div>
+              </div>
+              <div class="precipitation-row" id="wrap-panel-freezingRain" hidden>
+                <ul class="stacked-charts__legend-items" id="legend-panel-freezingRain"></ul>
+                <div class="stacked-charts__row">
+                  <div class="chart-axis" aria-hidden="true"></div>
+                  <div
+                    class="chart-scroll"
+                    tabindex="0"
+                    role="group"
+                    aria-label="Freezing rain likelihood by hour"
+                    aria-describedby="chart-scroll-hint"
+                  >
+                    <div class="chart-plot">
+                      <div class="chart-night"></div>
+                      <div class="chart-marker"></div>
+                      <canvas id="chart-panel-freezingRain" role="img" aria-label="Freezing rain likelihood chart"></canvas>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="precipitation-row" id="wrap-panel-sleet" hidden>
+                <ul class="stacked-charts__legend-items" id="legend-panel-sleet"></ul>
+                <div class="stacked-charts__row">
+                  <div class="chart-axis" aria-hidden="true"></div>
+                  <div
+                    class="chart-scroll"
+                    tabindex="0"
+                    role="group"
+                    aria-label="Sleet likelihood by hour"
+                    aria-describedby="chart-scroll-hint"
+                  >
+                    <div class="chart-plot">
+                      <div class="chart-night"></div>
+                      <div class="chart-marker"></div>
+                      <canvas id="chart-panel-sleet" role="img" aria-label="Sleet likelihood chart"></canvas>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="precipitation-row precipitation-row--liquid" id="wrap-panel-liquid" hidden>
+                <ul class="stacked-charts__legend-items" id="legend-panel-liquid"></ul>
+                <div class="stacked-charts__row">
+                  <div class="chart-axis" aria-hidden="true"></div>
+                  <div
+                    class="chart-scroll"
+                    tabindex="0"
+                    role="group"
+                    aria-label="Liquid totals"
+                    aria-describedby="chart-scroll-hint"
+                  >
+                    <div class="chart-plot"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="stacked-charts__panel stacked-charts__panel--hazards"
+              id="wrap-hazards"
+              hidden
+            >
+              <div class="stacked-charts__head">
+                <p class="stacked-charts__label">Hazards to visibility and travel</p>
+              </div>
+              <div class="stacked-charts__row">
+                <div class="chart-axis" aria-hidden="true"></div>
+                <div
+                  class="chart-scroll"
+                  tabindex="0"
+                  role="group"
+                  aria-label="Hazards by hour"
+                  aria-describedby="chart-scroll-hint"
+                >
+                  <div class="chart-plot">
+                    <div class="chart-marker"></div>
+                    <div id="hazard-lines"></div>
+                    <div class="hazard-hours" id="hazard-hours" aria-hidden="true"></div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </section>
-
-      <section
-        class="forecast-section"
-        aria-labelledby="periods-heading"
-        id="section-periods"
-        hidden
-      >
-        <h2 id="periods-heading" class="panel__title">Forecast periods</h2>
-        <p class="panel__sub">12-hour periods · scroll horizontally</p>
-        <div class="period-strip" id="period-strip" role="list"></div>
       </section>
 
       <section
@@ -287,19 +427,10 @@
 
         <p class="discussion-status" id="discussion-status" role="status" aria-live="polite" hidden></p>
 
-        <div class="discussion-meta" id="discussion-meta" hidden>
-          <p class="discussion-meta__row">
-            <span class="discussion-meta__label">Office</span>
-            <span class="discussion-meta__value" id="discussion-office">—</span>
-          </p>
-          <p class="discussion-meta__row">
-            <span class="discussion-meta__label">Issued</span>
-            <span class="discussion-meta__value" id="discussion-issued">—</span>
-          </p>
-        </div>
+        <p class="discussion-meta" id="discussion-meta" hidden></p>
 
         <div class="discussion-sections" id="discussion-sections" hidden></div>
-        <div class="discussion-raw" id="discussion-raw" hidden></div>
+        <div class="discussion-raw discussion-text" id="discussion-raw" hidden></div>
       </section>
     </main>
 
@@ -308,14 +439,20 @@
         Data from the
         <a href="https://www.weather.gov/documentation/services-web-api"
           >NWS API</a
-        >. Not for emergency use.
+        >
+        and
+        <a href="https://www.rcc-acis.org/">ACIS</a>. Not for emergency use.
       </p>
     </footer>
 
     <script src="js/vendor/suncalc.js"></script>
     <script src="js/vendor/chart.umd.min.js" defer></script>
     <script src="js/gridSeries.js" defer></script>
+    <script src="js/theme.js" defer></script>
+    <script src="js/chartLabels.js" defer></script>
     <script src="js/chartPlugins.js" defer></script>
+    <script src="js/discussionText.js" defer></script>
+    <script src="js/records.js" defer></script>
     <script src="js/app.js" defer></script>
   </body>
 </html>

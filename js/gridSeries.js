@@ -58,55 +58,109 @@
     return Math.ceil(ms / 3600000) * 3600000;
   }
 
-  /** NWS coverage string -> ordinal 0–4 (SChc…Ocnl style). */
-  function coverageOrdinal(coverage) {
-    if (!coverage || typeof coverage !== "string") return 0;
-    var c = coverage.toLowerCase();
-    if (c.indexOf("slight") >= 0 || c.indexOf("schc") >= 0) return 1;
-    if (c.indexOf("chance") >= 0 || c === "chc") return 2;
-    if (c.indexOf("likely") >= 0 || c === "lkly") return 3;
-    if (
-      c.indexOf("definite") >= 0 ||
-      c.indexOf("ocnl") >= 0 ||
-      c.indexOf("numerous") >= 0 ||
-      c.indexOf("widespread") >= 0
-    )
-      return 4;
-    return 0;
+  /** How each NWS weather type is shown. Types not listed aren't precipitation. */
+  var SHOWN_AS = {
+    rain: "rain",
+    rain_showers: "rain",
+    drizzle: "rain",
+    snow: "snow",
+    snow_showers: "snow",
+    freezing_rain: "freezingRain",
+    freezing_drizzle: "freezingRain",
+    sleet: "sleet",
+    thunderstorms: "thunder",
+  };
+
+  /** NWS weather types that affect visibility or travel, in the order of the page's lines. */
+  var HAZARD_TYPES = [
+    "blowing_snow",
+    "blowing_dust",
+    "blowing_sand",
+    "fog",
+    "freezing_fog",
+    "ice_fog",
+    "freezing_spray",
+    "haze",
+    "smoke",
+    "volcanic_ash",
+    "hail",
+  ];
+
+  /** NWS coverage as a level: 1 slight chance, 2 chance, 3 likely, 4 definite. */
+  var COVERAGE_LEVELS = {
+    slight_chance: 1,
+    isolated: 1,
+    few: 1,
+    patchy: 1,
+    chance: 2,
+    scattered: 2,
+    areas: 2,
+    likely: 3,
+    numerous: 3,
+    definite: 4,
+    widespread: 4,
+    occasional: 4,
+    periods: 4,
+    frequent: 4,
+    intermittent: 4,
+    brief: 4,
+  };
+
+  /** Coverages that only say how likely it is. The others also say how it falls or where. */
+  var PLAIN_COVERAGES = ["slight_chance", "chance", "likely", "definite"];
+
+  /**
+   * An hour's level for each type, where 0 is not forecast. The details have the NWS
+   * coverage for the types where it says more than the level, such as {rain: "scattered"}.
+   * The hazards have the NWS coverage for each hazard forecast, or null if it isn't known.
+   * Hail that is only a detail of a storm has "small_hail" or "large_hail" instead.
+   */
+  function emptyWeather() {
+    return { rain: 0, thunder: 0, snow: 0, freezingRain: 0, sleet: 0, details: {}, hazards: {} };
   }
 
-  function tokenOrdinal(weatherToken) {
-    if (!weatherToken || typeof weatherToken !== "string") return 0;
-    var w = weatherToken.toLowerCase();
-    if (w.indexOf("thunder") >= 0) return 4;
-    if (w.indexOf("rain") >= 0 || w.indexOf("shower") >= 0 || w.indexOf("drizzle") >= 0)
-      return 3;
-    if (w.indexOf("snow") >= 0 || w.indexOf("flurr") >= 0 || w.indexOf("blizzard") >= 0)
-      return 3;
-    if (w.indexOf("freezing rain") >= 0 || w.indexOf("freezing drizzle") >= 0) return 3;
-    if (w.indexOf("sleet") >= 0 || w.indexOf("ice pellet") >= 0) return 3;
-    return 0;
+  /** NWS attributes for hail in a storm. They rank below any known coverage of hail itself. */
+  var STORM_HAIL_RANKS = { small_hail: 0.25, large_hail: 0.5 };
+
+  function hazardRank(coverage) {
+    return COVERAGE_LEVELS[coverage] || STORM_HAIL_RANKS[coverage] || 0;
   }
 
-  function classifyWeatherEntry(entry) {
-    var cov = coverageOrdinal(entry.coverage);
-    var wx = (entry.weather || "").toLowerCase();
-    var base = Math.max(cov, tokenOrdinal(entry.weather));
-    return {
-      rain: /rain|shower|drizzle/.test(wx) ? Math.max(base, cov || 1) : 0,
-      thunder: /thunder/.test(wx) ? Math.max(base, cov || 1) : 0,
-      snow: /snow|flurr|blizzard/.test(wx) ? Math.max(base, cov || 1) : 0,
-      freezingRain: /freezing rain|freezing drizzle/.test(wx) ? Math.max(base, cov || 1) : 0,
-      sleet: /sleet|ice pellets/.test(wx) ? Math.max(base, cov || 1) : 0,
-    };
+  /**
+   * A line has room for one coverage, so a hazard listed twice in an hour keeps the one
+   * with the higher rank, or the first one if they are equal.
+   */
+  function addHazard(hour, type, coverage) {
+    var rank = hazardRank(coverage);
+    if (type in hour.hazards && rank <= hazardRank(hour.hazards[type])) return;
+    hour.hazards[type] = rank ? coverage : null;
   }
 
-  function mergeWeatherMax(target, add) {
-    target.rain = Math.max(target.rain, add.rain);
-    target.thunder = Math.max(target.thunder, add.thunder);
-    target.snow = Math.max(target.snow, add.snow);
-    target.freezingRain = Math.max(target.freezingRain, add.freezingRain);
-    target.sleet = Math.max(target.sleet, add.sleet);
+  function addHazards(hour, entry) {
+    if (HAZARD_TYPES.indexOf(entry.weather) >= 0) addHazard(hour, entry.weather, entry.coverage);
+    if (!Array.isArray(entry.attributes)) return;
+    entry.attributes.forEach(function (attribute) {
+      /* The entry's coverage is for the storm, not for its hail */
+      if (attribute in STORM_HAIL_RANKS) addHazard(hour, "hail", attribute);
+    });
+  }
+
+  function addWeatherEntry(hour, entry) {
+    if (entry) addHazards(hour, entry);
+    var type = entry && SHOWN_AS[entry.weather];
+    if (!type) return;
+    var coverage = entry.coverage;
+    /* Precipitation with a missing or unknown coverage is shown rather than hidden */
+    var level = COVERAGE_LEVELS[coverage] || 1;
+    var hasDetail = coverage in COVERAGE_LEVELS && PLAIN_COVERAGES.indexOf(coverage) < 0;
+    if (level > hour[type]) {
+      hour[type] = level;
+      if (hasDetail) hour.details[type] = coverage;
+      else delete hour.details[type];
+    } else if (level === hour[type] && !hasDetail) {
+      /* The word doesn't describe all of the precipitation at this level */
+      delete hour.details[type];
+    }
   }
 
   /**
@@ -140,13 +194,7 @@
   function alignWeatherSeries(values, hourStarts, rangeStart, rangeEnd) {
     var out = [];
     for (var h = 0; h < hourStarts.length; h++) {
-      out.push({
-        rain: 0,
-        thunder: 0,
-        snow: 0,
-        freezingRain: 0,
-        sleet: 0,
-      });
+      out.push(emptyWeather());
     }
     if (!values || !values.length) return out;
 
@@ -156,24 +204,12 @@
       if (!iv) continue;
       var list = row.value;
       if (!Array.isArray(list)) continue;
-      var agg = { rain: 0, thunder: 0, snow: 0, freezingRain: 0, sleet: 0 };
-      for (var j = 0; j < list.length; j++) {
-        mergeWeatherMax(agg, classifyWeatherEntry(list[j] || {}));
-      }
-      if (
-        agg.rain === 0 &&
-        agg.thunder === 0 &&
-        agg.snow === 0 &&
-        agg.freezingRain === 0 &&
-        agg.sleet === 0
-      )
-        continue;
-
       var h0 = Math.max(floorToHour(iv.startMs), rangeStart);
       var h1 = Math.min(ceilToHour(iv.endMs), rangeEnd);
       for (var t = h0; t < h1; t += 3600000) {
         var idx = Math.floor((t - rangeStart) / 3600000);
-        if (idx >= 0 && idx < out.length) mergeWeatherMax(out[idx], agg);
+        if (idx < 0 || idx >= out.length) continue;
+        for (var j = 0; j < list.length; j++) addWeatherEntry(out[idx], list[j]);
       }
     }
     return out;
@@ -193,6 +229,38 @@
   function kmhToMph(kmh) {
     if (kmh == null || isNaN(kmh)) return null;
     return kmh * 0.621371;
+  }
+
+  var INCHES_PER_UNIT = { mm: 1 / 25.4, m: 1000 / 25.4 };
+
+  /**
+   * NWS gives amounts as totals for a block of time, so they stay whole instead of
+   * being copied onto hours. Zero is kept, because it differs from an unknown amount.
+   * @returns {{startMs: number, endMs: number, inches: number, from: number, to: number}[]}
+   *   startMs and endMs are the whole block. from and to are the part in the timeline, as
+   *   the index of its first hour and of the hour after its last.
+   */
+  function amountBlocks(props, key, rangeStart, rangeEnd) {
+    var unit = String((props[key] && props[key].uom) || "").split(":").pop();
+    var inchesPerUnit = INCHES_PER_UNIT[unit];
+    var blocks = [];
+    /* No amount is better than one in the wrong unit */
+    if (!inchesPerUnit) return blocks;
+    layerValues(props, key).forEach(function (row) {
+      var iv = parseValidTimeInterval(row.validTime);
+      if (!iv || typeof row.value !== "number") return;
+      var start = Math.max(floorToHour(iv.startMs), rangeStart);
+      var end = Math.min(ceilToHour(iv.endMs), rangeEnd);
+      if (start >= end) return;
+      blocks.push({
+        startMs: iv.startMs,
+        endMs: iv.endMs,
+        inches: row.value * inchesPerUnit,
+        from: (start - rangeStart) / 3600000,
+        to: (end - rangeStart) / 3600000,
+      });
+    });
+    return blocks;
   }
 
   /**
@@ -253,7 +321,9 @@
         skyCover: [],
         thunderPct: [],
         weather: [],
-        quantitativePrecipitationInches: [],
+        earlierWeather: [],
+        hasWeather: false,
+        amounts: { liquid: [], snow: [], ice: [] },
         updateTime: props.updateTime || null,
       };
     }
@@ -349,22 +419,14 @@
 
     var weather = alignWeatherSeries(wvals, hourStarts, rangeStart, rangeEnd);
 
-    var qpfLayerMeta = props.quantitativePrecipitation;
-    var qpfUom = (qpfLayerMeta && qpfLayerMeta.uom && String(qpfLayerMeta.uom)) || "";
-    function qpfToInches(v) {
-      if (v == null || typeof v !== "number" || isNaN(v)) return null;
-      var u = qpfUom.toLowerCase();
-      if (u.indexOf("mm") >= 0) return v / 25.4;
-      if (u.indexOf("m") >= 0 && u.indexOf("mm") < 0) return v * 39.3700787;
-      return v;
-    }
-    var quantitativePrecipitationInches = alignNumericSeries(
-      layerValues(props, "quantitativePrecipitation"),
-      hourStarts,
-      rangeStart,
-      rangeEnd,
-      qpfToInches
-    );
+    /* The hours before the timeline that its first liquid total also covers */
+    var liquid = amountBlocks(props, "quantitativePrecipitation", rangeStart, rangeEnd);
+    var liquidStart = liquid.reduce(function (start, block) {
+      return Math.min(start, floorToHour(block.startMs));
+    }, rangeStart);
+    var earlierHours = [];
+    for (var e = liquidStart; e < rangeStart; e += 3600000) earlierHours.push(e);
+    var earlierWeather = alignWeatherSeries(wvals, earlierHours, liquidStart, rangeStart);
 
     var temperatureF = tempC.map(cToF);
     var dewpointF = dewC.map(cToF);
@@ -386,16 +448,92 @@
       skyCover: sky,
       thunderPct: thunder,
       weather: weather,
-      quantitativePrecipitationInches: quantitativePrecipitationInches,
+      earlierWeather: earlierWeather,
+      /* Without any, the hours above say nothing is forecast when it isn't known */
+      hasWeather: wvals.length > 0,
+      amounts: {
+        liquid: liquid,
+        snow: amountBlocks(props, "snowfallAmount", rangeStart, rangeEnd),
+        ice: amountBlocks(props, "iceAccumulation", rangeStart, rangeEnd),
+      },
       updateTime: props.updateTime || null,
       rangeStartMs: rangeStart,
       rangeEndMs: rangeEnd,
     };
   }
 
+  /** Percent for each hour: the NWS thunder percentage, or else one based on the level. */
+  function thunderLine(timeline) {
+    return timeline.weather.map(function (hour, i) {
+      var percent = timeline.thunderPct[i];
+      if (percent != null) return percent;
+      return hour.thunder ? hour.thunder * 22 : null;
+    });
+  }
+
+  var PRECIPITATION_TYPES = ["rain", "snow", "freezingRain", "sleet"];
+
+  /** The types forecast in at least one hour of a timeline's weather, in the order of the page's rows. */
+  function precipitationTypes(weather) {
+    return PRECIPITATION_TYPES.filter(function (type) {
+      return weather.some(function (hour) {
+        return hour[type] > 0;
+      });
+    });
+  }
+
+  /**
+   * The amount blocks for each row that shows totals: a precipitation type, or "liquid"
+   * for the row of its own. Rows with nothing above zero are left out.
+   */
+  function precipitationTotals(timeline) {
+    var types = precipitationTypes(timeline.weather);
+    var amounts = timeline.amounts;
+    var rows = {};
+    if (types.indexOf("snow") >= 0) rows.snow = amounts.snow;
+    if (types.indexOf("freezingRain") >= 0) rows.freezingRain = amounts.ice;
+    /* NWS doesn't say how much of the liquid is rain, unless rain is all there is. The
+       first total can include snow or ice from hours that are already over. */
+    var liquidTypes = precipitationTypes(timeline.earlierWeather.concat(timeline.weather));
+    var onlyRain = types.length === 1 && liquidTypes.length === 1 && types[0] === "rain";
+    rows[onlyRain ? "rain" : "liquid"] = amounts.liquid;
+    Object.keys(rows).forEach(function (row) {
+      var hasTotal = rows[row].some(function (block) {
+        return block.inches > 0;
+      });
+      if (!hasTotal) delete rows[row];
+    });
+    return rows;
+  }
+
+  /**
+   * A row for each hazard forecast in at least one hour of a timeline's weather. Its blocks
+   * are runs of hours with the same coverage, or the same size for a storm's hail.
+   * @returns {{type: string, blocks: {from: number, to: number, coverage: string|null}[]}[]}
+   *   from and to are the index of a block's first hour and of the hour after its last.
+   */
+  function hazardRows(weather) {
+    return HAZARD_TYPES.map(function (type) {
+      var blocks = [];
+      weather.forEach(function (hour, i) {
+        if (!(type in hour.hazards)) return;
+        var coverage = hour.hazards[type];
+        var last = blocks[blocks.length - 1];
+        if (last && last.to === i && last.coverage === coverage) last.to = i + 1;
+        else blocks.push({ from: i, to: i + 1, coverage: coverage });
+      });
+      return { type: type, blocks: blocks };
+    }).filter(function (row) {
+      return row.blocks.length > 0;
+    });
+  }
+
   global.BetterWeatherGrid = {
     parseValidTimeInterval: parseValidTimeInterval,
     buildHourlyTimeline: buildHourlyTimeline,
-    coverageOrdinal: coverageOrdinal,
+    thunderLine: thunderLine,
+    precipitationTypes: precipitationTypes,
+    precipitationTotals: precipitationTotals,
+    hazardRows: hazardRows,
   };
 })(typeof window !== "undefined" ? window : this);

@@ -56,6 +56,15 @@ jobs:
             --exclude='cron/log.txt' \
             ./ deploy/
 
+      # New links on each deploy, so browsers don't run saved scripts with a new page
+      - name: Add version to script and style links
+        run: |
+          sed -E -i "s#(src|href)=\"((js|css)/[^\"?]+)\"#\1=\"\2?v=${GITHUB_SHA::8}\"#g" deploy/index.html
+          links=$(grep -cE '(src|href)="(js|css)/' deploy/index.html)
+          versioned=$(grep -cE '(src|href)="(js|css)/[^"]+\?v=[0-9a-f]{8}"' deploy/index.html)
+          echo "$versioned of $links links have a version"
+          test "$links" -eq "$versioned"
+
       - name: Deploy to VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}

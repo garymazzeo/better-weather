@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "NWS weather UI (static HTML + PHP proxy + Chart.js)",
   "scripts": {
+    "test": "node --test",
     "vendor": "cp node_modules/chart.js/dist/chart.umd.min.js js/vendor/ && cp node_modules/suncalc/suncalc.js js/vendor/suncalc.js",
     "postinstall": "npm run vendor",
     "serve": "php -S 127.0.0.1:8080 -t ."

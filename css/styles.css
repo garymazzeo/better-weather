@@ -1,23 +1,76 @@
-/* Better Weather — dark brand, single-level cards, scroll affordances */
+/* Better Weather — light and dark themes, single-level cards, scroll affordances */
 
+/* Light is the default; dark overrides the same names below. js/theme.js reads
+   these for the charts, so chart colors belong here too. */
 :root {
-  --bg: #0c1118;
-  --bg-elevated: #141c28;
-  --border: rgba(255, 255, 255, 0.08);
-  --text: #e8edf4;
-  --text-muted: #94a3b8;
-  /* Muted amber-gold accent (less “default cyan AI”) */
-  --accent: #c9a227;
-  --accent-muted: rgba(201, 162, 39, 0.45);
-  --accent-soft: rgba(201, 162, 39, 0.14);
-  --danger: #f87171;
+  color-scheme: light dark;
+  --bg: #f1f5f9;
+  --card: #ffffff;
+  --night: #e6ecf4;
+  --border: #ccd6e1;
+  --text: #14212e;
+  --text-muted: #4b5c6e;
+  --text-faint: #5d6c7c;
+  --accent: #1b5fae;
+  --on-accent: #ffffff;
+  --accent-muted: #7ba3d3;
+  --accent-soft: #e3edf9;
+  --danger-text: #991b1b;
+  --danger-bg: #fdecec;
+  --danger-border: #f0b4b4;
+  --shimmer: rgba(20, 33, 46, 0.06);
+  --shadow: 0 12px 40px rgba(20, 33, 46, 0.12);
+  --series-temperature: #c81e1e;
+  --series-dewpoint: #13703a;
+  --series-wind-chill: #1d4ed8;
+  --series-wind-speed: #8b24c4;
+  --series-wind-gust: #312e81;
+  --series-precip-chance: #8f5200;
+  --series-humidity: #13703a;
+  --series-sky-cover: #0369a1;
+  --series-rain-coverage: #13703a;
+  --series-thunder: #c81e1e;
+  --series-snow: #0369a1;
+  --series-freezing-rain: #7e22ce;
+  --series-sleet: #b43c0a;
   --radius: 12px;
   --page-gutter: 1rem;
+  --axis-width: 44px;
   --font: "Outfit", system-ui, sans-serif;
-  --shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  --chart-surface: #1a2332;
-  --chart-surface-raised: #243047;
-  --chart-border-inner: rgba(201, 162, 39, 0.22);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10171f;
+    --card: #18222d;
+    --night: #111922;
+    --border: #304050;
+    --text: #edf2f7;
+    --text-muted: #a9b7c6;
+    --text-faint: #8494a5;
+    --accent: #8cc4ff;
+    --on-accent: #0c1a29;
+    --accent-muted: #4a6f96;
+    --accent-soft: #1c3047;
+    --danger-text: #fecaca;
+    --danger-bg: #3a2027;
+    --danger-border: #6b3339;
+    --shimmer: rgba(255, 255, 255, 0.06);
+    --shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+    --series-temperature: #f87171;
+    --series-dewpoint: #4ade80;
+    --series-wind-chill: #60a5fa;
+    --series-wind-speed: #c084fc;
+    --series-wind-gust: #818cf8;
+    --series-precip-chance: #fbbf24;
+    --series-humidity: #4ade80;
+    --series-sky-cover: #38bdf8;
+    --series-rain-coverage: #4ade80;
+    --series-thunder: #f87171;
+    --series-snow: #7dd3fc;
+    --series-freezing-rain: #d8b4fe;
+    --series-sleet: #fb923c;
+  }
 }
 
 @media (min-width: 640px) {
@@ -61,9 +114,7 @@ body {
   font-size: 1rem;
   line-height: 1.5;
   color: var(--text);
-  background: radial-gradient(1200px 600px at 10% -10%, #1e2a3d 0%, transparent 55%),
-    radial-gradient(900px 500px at 90% 0%, #0f172a 0%, transparent 50%), var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
 }
 
 .skip-link {
@@ -72,7 +123,7 @@ body {
   z-index: 999;
   padding: 0.5rem 1rem;
   background: var(--accent);
-  color: var(--bg);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -82,57 +133,42 @@ body {
 }
 
 .site-header {
-  padding: 2rem var(--page-gutter) 1rem;
   border-bottom: 1px solid var(--border);
 }
 
+/* Same width and side margins as .main */
 .site-header__inner {
-  max-width: 960px;
-  margin: 0 auto;
-}
-
-.site-header__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem 1.25rem;
-  margin-top: 1rem;
-}
-
-.site-header__brand {
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-
-.site-location-bar {
-  flex: 1 1 14rem;
-  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.65rem;
-  padding: 0.45rem 0.65rem;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.2);
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0.75rem var(--page-gutter);
 }
 
-.site-location-bar__text {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--text);
-  text-align: right;
-  line-height: 1.3;
-  flex: 1;
+/* The app name moves under the location when both don't fit on one line */
+.site-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.65rem;
   min-width: 0;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.site-title__location {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.site-title__location:not([hidden]) + .site-title__name {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 .btn--compact {
@@ -148,7 +184,7 @@ body {
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg-elevated);
+  background: var(--card);
   color: var(--text);
   box-shadow: var(--shadow);
 }
@@ -199,19 +235,6 @@ body {
   min-height: 1.5em;
 }
 
-.site-title {
-  margin: 0;
-  font-size: clamp(1.75rem, 4vw, 2.25rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.site-tagline {
-  margin: 0.35rem 0 0;
-  color: var(--text-muted);
-  font-size: 0.95rem;
-}
-
 .main {
   max-width: 960px;
   margin: 0 auto;
@@ -219,7 +242,7 @@ body {
 }
 
 .panel {
-  background: var(--bg-elevated);
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 1.25rem 1.25rem 1.5rem;
@@ -257,7 +280,7 @@ body {
   padding: 0.6rem 0.75rem;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--card);
   color: var(--text-muted);
   font-size: 0.9rem;
 }
@@ -269,41 +292,15 @@ body {
 }
 
 .discussion-status--error {
-  border-color: rgba(248, 113, 113, 0.35);
-  background: rgba(248, 113, 113, 0.12);
-  color: #fecaca;
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-text);
 }
 
 .discussion-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 1rem;
-  margin-bottom: 0.85rem;
-}
-
-.discussion-meta__row {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 0.55rem;
-  padding: 0.35rem 0.6rem;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.18);
-}
-
-.discussion-meta__label {
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  margin: 0 0 0.85rem;
+  font-size: 0.9rem;
   color: var(--text-muted);
-  font-weight: 600;
-}
-
-.discussion-meta__value {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--text);
 }
 
 .discussion-sections {
@@ -315,7 +312,7 @@ body {
 .discussion-section {
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--bg-elevated);
+  background: var(--card);
 }
 
 .discussion-section > summary {
@@ -352,32 +349,69 @@ body {
 }
 
 .discussion-section__body {
-  margin: 0;
   padding: 0 0.85rem 1rem;
-  font-family: var(--font);
-  font-size: 0.98rem;
-  font-weight: 400;
-  line-height: 1.72;
-  color: var(--text);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-width: 68ch;
 }
 
 .discussion-raw {
-  margin: 0;
   padding: 0.85rem 0.95rem;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  font-family: var(--font);
+  background: var(--card);
+}
+
+.discussion-text {
   font-size: 0.98rem;
-  font-weight: 400;
   line-height: 1.72;
-  color: var(--text);
-  white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.discussion-text > * {
+  margin: 0 0 1em;
+}
+
+.discussion-text > :last-child {
+  margin-bottom: 0;
+}
+
+/* pre-line: the breaks left in the text are meant to be there */
+.discussion-text > p,
+.discussion-list {
   max-width: 68ch;
+  white-space: pre-line;
+}
+
+.discussion-list {
+  padding: 0;
+  list-style: none;
+}
+
+/* Two columns, so wrapped lines align with the text and not the marker */
+.discussion-list > li {
+  display: flex;
+  gap: 0.5em;
+  margin-left: calc(var(--level) * 1.25em);
+}
+
+.discussion-list > li + li {
+  margin-top: 0.5em;
+}
+
+.discussion-list__marker {
+  flex-shrink: 0;
+  overflow-wrap: normal;
+}
+
+.discussion-text > pre {
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  overflow-wrap: normal;
+}
+
+.discussion-text > pre:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .location-actions {
@@ -412,6 +446,11 @@ body {
   background: var(--bg);
   color: var(--text);
   font: inherit;
+}
+
+.place-form input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 .place-form input[name="zip"] {
@@ -458,7 +497,7 @@ body {
 
 .btn--primary {
   background: var(--accent);
-  color: #0c1118;
+  color: var(--on-accent);
 }
 
 .btn--primary:hover:not(:disabled) {
@@ -498,9 +537,9 @@ body {
 }
 
 .status-banner--error {
-  background: rgba(248, 113, 113, 0.12);
-  border-color: rgba(248, 113, 113, 0.35);
-  color: #fecaca;
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
 }
 
 /* Skeleton loading */
@@ -513,8 +552,8 @@ body {
 .chart-skeleton__row {
   position: relative;
   border-radius: 8px;
-  background: var(--chart-surface);
-  border: 1px solid var(--chart-border-inner);
+  background: var(--card);
+  border: 1px solid var(--border);
   overflow: hidden;
 }
 
@@ -525,7 +564,7 @@ body {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.06) 50%,
+    var(--shimmer) 50%,
     transparent 100%
   );
   background-size: 200% 100%;
@@ -553,96 +592,132 @@ body {
   height: 216px;
 }
 
-.chart-skeleton__row--wx,
-.chart-skeleton__row--ice {
+.chart-skeleton__row--precipitation {
   height: 166px;
 }
 
 .chart-scroll-hint {
   margin: 0 0 0.5rem;
   font-size: 0.78rem;
-  color: var(--accent-muted);
+  color: var(--text-muted);
   letter-spacing: 0.02em;
 }
 
-.stacked-charts-scroll {
-  overflow-x: auto;
-  overflow-y: hidden;
+/* Selected hour: pinned while the charts are on screen */
+.hour-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  padding: 0.5rem 0;
+  background: var(--bg);
+}
+
+.hour-bar__when {
+  flex: 0 0 11.5rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hour-bar__slider {
+  flex: 1 1 10rem;
+  min-width: 0;
+  height: 44px;
   margin: 0;
-  padding: 0 0 0.5rem;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: var(--accent-muted) var(--chart-surface);
-  /* Fade cue: more content to the right. A mask works over any page background. */
-  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 40px);
-  mask-image: linear-gradient(to left, transparent 0, #000 40px);
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
-.stacked-charts-scroll::-webkit-scrollbar {
-  height: 8px;
-}
-
-.stacked-charts-scroll::-webkit-scrollbar-track {
-  background: var(--chart-surface);
-  border-radius: 4px;
-}
-
-.stacked-charts-scroll::-webkit-scrollbar-thumb {
-  background: var(--accent-muted);
-  border-radius: 4px;
-}
-
-/* The mask clips anything outside the scroller, so its own outline sits inside */
-.stacked-charts-scroll:focus-visible {
+.hour-bar__slider:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline-offset: 2px;
+  border-radius: 8px;
 }
 
-/* Where supported, draw it on the unmasked wrapper instead so no edge fades */
-@supports selector(:has(*)) {
-  .stacked-charts-scroll:focus-visible {
-    outline: none;
-  }
+.hour-bar__now {
+  min-height: 44px;
+}
 
-  .stacked-charts-scroll-outer:has(> .stacked-charts-scroll:focus-visible) {
-    border-radius: 8px;
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+@media (max-width: 639px) {
+  .hour-bar__when {
+    flex-basis: 100%;
   }
 }
 
 .stacked-charts {
-  min-width: var(--chart-plot-min-width, min(920px, 145vw));
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
 }
 
 .stacked-charts__panel {
-  background: var(--chart-surface);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  --plot-height: 200px;
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 0.5rem 0.65rem 0.35rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
   overflow: hidden;
 }
 
+.stacked-charts__panel--wind {
+  --plot-height: 170px;
+}
+
+.stacked-charts__panel--humidity {
+  --plot-height: 190px;
+}
+
+/* The same at every width: the axis, night shading and marker are placed only when a
+   chart is built, so a height that changed on rotation would misalign them. */
+.stacked-charts__panel--precipitation {
+  --plot-height: 160px;
+  /* Matches STRIP_ROOM in js/app.js */
+  --strip-room: 22px;
+}
+
+/* As tall as its lines */
+.stacked-charts__panel--hazards {
+  --plot-height: auto;
+}
+
+/* Room for the level names; "Slight chance" takes two lines on a phone */
+.stacked-charts--named-levels {
+  --axis-width: 58px;
+}
+
+@media (min-width: 640px) {
+  .stacked-charts--named-levels {
+    --axis-width: 92px;
+  }
+}
+
+.precipitation-none {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.precipitation-row + .precipitation-row {
+  margin-top: 0.5rem;
+}
+
+/* Room for the totals under the bars */
+.precipitation-row--totals {
+  --plot-height: calc(160px + var(--strip-room));
+}
+
+.precipitation-row--liquid {
+  --plot-height: 34px;
+}
+
+.precipitation-row .stacked-charts__legend-items {
+  padding: 0 0.75rem;
+}
+
 .stacked-charts__head {
-  position: sticky;
-  left: 0;
-  top: 0;
-  z-index: 4;
-  margin: -0.5rem -0.65rem 0.4rem;
-  padding: 0.5rem 0.65rem 0.45rem;
-  background: linear-gradient(
-      to bottom,
-      rgba(26, 35, 50, 0.98) 0%,
-      rgba(26, 35, 50, 0.92) 55%,
-      rgba(26, 35, 50, 0) 100%
-    ),
-    var(--chart-surface);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 0.6rem 0.75rem 0.5rem;
 }
 
 .stacked-charts__label {
@@ -661,56 +736,218 @@ body {
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem 0.6rem;
+  gap: 0.25rem 1.1rem;
 }
 
 .stacked-charts__legend-item {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.72rem;
-  font-weight: 500;
-  color: var(--text);
-  line-height: 1.25;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.35;
 }
 
-.stacked-charts__legend-swatch {
+.stacked-charts__legend-line {
   flex-shrink: 0;
-  width: 0.55rem;
-  height: 0.55rem;
+  width: 30px;
+  height: 4px;
+  stroke-width: 3px;
+}
+
+.stacked-charts__legend-bar {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
   border-radius: 2px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
-.stacked-charts__legend-text {
-  flex: 1;
-  min-width: 0;
+.stacked-charts__legend-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
 }
 
-.stacked-charts__canvas-wrap {
+.stacked-charts__legend-value--fixed {
+  display: inline-block;
+}
+
+/* Moves to the next line whole, rather than breaking inside a time */
+.stacked-charts__legend-value--total {
+  white-space: nowrap;
+}
+
+/* Always room for that line, so the charts don't move as the hour changes */
+@media (max-width: 639px) {
+  .precipitation-row--totals .stacked-charts__legend-items,
+  .precipitation-row--liquid .stacked-charts__legend-items {
+    min-height: 2.35rem;
+    align-content: flex-end;
+  }
+}
+
+.stacked-charts__row {
+  display: flex;
+}
+
+/* Outside the scroller, so the scale stays put */
+.chart-axis {
   position: relative;
-  height: 200px;
+  flex: 0 0 var(--axis-width);
+  height: var(--plot-height);
+  font-size: 0.78rem;
+  color: var(--text-muted);
 }
 
-.stacked-charts__panel--wind .stacked-charts__canvas-wrap {
-  height: 170px;
+.chart-axis span {
+  position: absolute;
+  left: 0;
+  right: 6px;
+  line-height: 1;
+  text-align: right;
+  transform: translateY(-50%);
 }
 
-.stacked-charts__panel--humidity .stacked-charts__canvas-wrap {
-  height: 190px;
+.chart-scroll {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent-muted) var(--card);
 }
 
-.stacked-charts__panel--wx .stacked-charts__canvas-wrap,
-.stacked-charts__panel--ice .stacked-charts__canvas-wrap {
-  height: 140px;
+.chart-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
-.stacked-charts__canvas-wrap--tallx {
-  height: 160px;
+.chart-plot {
+  position: relative;
+  box-sizing: content-box;
+  width: var(--chart-plot-width);
+  height: var(--plot-height);
+  cursor: crosshair;
 }
 
-.stacked-charts__canvas-wrap canvas {
+/* Night shading and the marker sit under the transparent canvas, rings over it */
+.chart-night,
+.chart-marker,
+.chart-ring {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+}
+
+.chart-night {
+  width: var(--chart-plot-width);
+}
+
+.chart-night span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--night);
+}
+
+.chart-marker {
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+}
+
+/* Except here, where bars would hide the marker */
+.stacked-charts__panel--precipitation .chart-marker {
+  z-index: 1;
+}
+
+.chart-plot canvas {
+  position: relative;
   display: block;
+}
+
+.chart-ring {
+  z-index: 2;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  background: var(--card);
+}
+
+/* Totals for blocks of time, each over the hours it covers */
+.block-strip {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.block-strip__box {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--night);
+  color: var(--text-muted);
+  /* Like the number labels on the charts */
+  font: 600 12px/20px system-ui, "Outfit", sans-serif;
+  white-space: nowrap;
+}
+
+.block-strip__box--selected {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.block-strip__label {
+  flex-shrink: 0;
+}
+
+.stacked-charts__panel--hazards .chart-marker {
+  top: 0;
+  bottom: 1.5rem;
+}
+
+.hazard-line {
+  padding-bottom: 0.5rem;
+}
+
+/* Stays in view while its boxes scroll. Covers the marker, to keep the text clear. */
+.hazard-line__name {
+  position: sticky;
+  left: 0;
+  width: max-content;
+  margin: 0;
+  padding: 0 0.5rem 0.25rem 0;
+  background: var(--card);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.hazard-line .block-strip {
+  position: relative;
+  top: 0;
+  height: 22px;
+}
+
+.hazard-hours {
+  position: relative;
+  height: 1.5rem;
+  font: 12px/1.5rem system-ui, "Outfit", sans-serif;
+  color: var(--text-muted);
+}
+
+.hazard-hours span {
+  position: absolute;
+  white-space: nowrap;
 }
 
 .period-strip {
@@ -730,32 +967,19 @@ body {
 }
 
 .period-card {
+  display: flex;
+  flex-direction: column;
   flex: 0 0 min(240px, 82vw);
   scroll-snap-align: start;
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 0.85rem 1rem;
   min-height: 7.5rem;
-  background: var(--bg-elevated);
-}
-
-.period-card--day {
-  background: linear-gradient(
-      145deg,
-      rgba(201, 162, 39, 0.14) 0%,
-      transparent 48%
-    ),
-    var(--bg-elevated);
+  background: var(--card);
 }
 
 .period-card--night {
-  background: linear-gradient(
-      145deg,
-      rgba(99, 102, 241, 0.18) 0%,
-      rgba(30, 27, 75, 0.35) 42%,
-      var(--bg-elevated) 100%
-    ),
-    var(--bg-elevated);
+  background: var(--night);
 }
 
 .period-card__head {
@@ -806,10 +1030,74 @@ body {
 }
 
 .period-card__short {
-  margin: 0;
+  margin: 0 0 0.6rem;
   font-size: 0.85rem;
   color: var(--text-muted);
   line-height: 1.4;
+}
+
+/* At the bottom of the card, however long the forecast above it is */
+.period-card__record {
+  min-height: calc(1.4em + 0.5rem + 1px);
+  margin: auto 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+
+.period-card__record--near {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.records-source {
+  /* Keeps the loading bar's margin inside, so the page doesn't move */
+  display: flow-root;
+  min-height: 1.5em;
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-faint);
+}
+
+/* No records to show: keep the space, so the page doesn't move */
+.period-card__record:empty {
+  border-top-color: transparent;
+}
+
+.records-loading .period-card__record {
+  border-top-color: var(--border);
+}
+
+.records-loading .period-card__record::after,
+.records-loading .records-source::after {
+  content: "";
+  display: block;
+  width: 9.5rem;
+  max-width: 100%;
+  height: 0.7em;
+  margin-top: 0.35em;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--border) 25%, var(--card) 50%, var(--border) 75%);
+  background-size: 200% 100%;
+  opacity: 0.7;
+  animation: chart-skeleton-shimmer 1.4s linear infinite;
+}
+
+.records-loading .records-source::after {
+  width: 16rem;
+}
+
+.records-fade-in .period-card__record:not(:empty),
+.records-fade-in .records-source {
+  animation: records-fade-in 0.4s ease-out;
+}
+
+@keyframes records-fade-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .site-footer {

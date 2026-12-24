@@ -1,0 +1,150 @@
+
+000
+FXUS64 KHUN 231937
+AFDHUN
+
+Area Forecast Discussion
+National Weather Service Huntsville AL
+137 PM CST Wed Dec 23 2026
+
+...New NEAR TERM...
+
+.KEY MESSAGES...
+Updated at 137 PM CST Wed Dec 23 2026
+
+ -  A Wind Advisory is in effect through Midnight for gusts up to
+    30 and 40 mph. 
+
+ -  A low chance of strong to severe storms exists across the
+    Tennessee Valley this afternoon and evening hours, bringing a
+    primary threat of gusty to damaging winds. A Tornado Watch is
+    in effect for the entire Tennessee Valley until 8 PM CST. 
+
+ -  A low chance of snow flurries Thursday morning (Christmas Eve
+    day). 
+
+&&
+
+.NEAR TERM...
+(Tonight)
+Issued at 137 PM CST Wed Dec 23 2026
+
+Clusters of showers and a few thunderstorms will continue to move
+north and east across the Tennessee Valley this afternoon into the
+early evening hours along and ahead of a cold front. Environmental
+data suggests a pretty meager environment with SBCAPE values
+generally between 300-500 J/kg. However, a very favorable wind
+shear profile still exists with backed surface flow and 20-30 kts
+of 0-1 km shear, 0-6 km shear of 60 kts. This profile would favor
+a few organized line segments and low-topped supercells. Glancing
+at the VWPs at KHTX and KGWX, any low-topped storms would be able
+to tap into a fairly favorable environment (especially with any
+deviant, right movers) to support a low tornado threat. 
+
+We will have to watch radar very closely with any cell that can 
+develop a sustained updraft. We are beginning to see evidence of 
+this across northeast/east central Mississippi in the past 30 
+minutes, with lightning noted on the activity in Lee County, MS. 
+The main window for anything severe in the Tennessee Valley will 
+be 2-7 PM as this activity pushes through the region along and 
+ahead of the front. Given the aforementioned factors a Tornado 
+Watch is in effect to the entire region through 8 PM CST. 
+
+This activity will wane from west to east by this evening, but 
+strong gusty (non-thunderstorm) gradient winds may still gust 
+30-35 MPH through Midnight and Wind Advisory remains in effect 
+until this time. Strong cold air advection will also take place in
+wake of the front, with lows dropping into the upper 20s by early
+Thursday morning. 
+
+&&
+
+.SHORT TERM...
+(Thursday through Christmas Day)
+Issued at 807 AM CST Wed Dec 23 2026
+
+A much colder air mass will filter into the Tennessee Valley in
+wake of the front on Thursday (Christmas Eve day). A weak impulse
+behind the system may support a few festive snow flurries on the 
+back side of the low. Model soundings do show saturation aloft
+(between -10C to -20C), but a large amount of drier air underneath
+it that will likely lead to sublimation of most snowflakes.
+Without really strong, synoptic forcing present it will be 
+challenging for any appreciable bands of snow to develop. Still 
+this bears watching and for now will introduce snow flurries 
+during the 12-18z window Christmas Eve Day. Do not anticipate any
+impacts given the very light nature of the flurries and no real 
+potential for accumulations at this time. Otherwise, Thursday will
+feel a bit like the North Pole (by Alabama standards), with highs
+in the upper 30s to around 40 degrees and wind chills likely in 
+the 20s to low 30s all day. 
+
+A cold Christmas Eve and Night will be in store for us and the
+chill really takes hold after sunset. If you've got any outdoor 
+activities planned, make sure to bundle up! Temperatures will 
+fall into the lower 20s (with wind chills potentially in the upper
+Teens in some spots) by early Christmas morning. A sunny/dry and 
+cool Christmas Day can be expected with ample sunshine combating 
+the northerly wind to warm temperatures into the mid to upper 40s.
+
+&&
+
+.LONG TERM...
+(Friday night through Tuesday)
+Issued at 1041 PM CST Tue Dec 22 2026
+
+Under clear skies in the evening, chilly conditions will continue
+Christmas night as surface high pressure over the coastal Deep 
+South builds towards the Atlantic seaboard. Clouds coverage will 
+increase as we go into the overnight, as a system forms across the 
+central Front Range. The clouds and a slight modification in the 
+airmass should lead to lows mainly in the mid/upper 20s. It should 
+not be as chilly Sat, as a SE flow takes hold over the area as the 
+surface high moves off shore. Despite more clouds, high temperatures 
+should rise into the low/mid 50s. 
+
+A next weather maker heading across the Great Plains will near the
+Mid Mississippi River valley on Sunday; returning rain chances to 
+the Tennessee Valley late Sat night into Sun. Temperatures that dip 
+to near freezing over our eastern areas Sat evening should rise above
+freezing in the overnight, keeping this bout of precipitation all 
+liquid with lows mainly in the mid/upper 30s. A bit cooler Sun with 
+clouds and rain, and highs around 50. Rain should end Sun night with 
+lows again falling into the upper 20s. Given that winds will become 
+light from the NW in the evening, some patchy fog and or icy spots 
+could develop in some of the area before daybreak Mon.
+
+The first portion of the abbreviated work week should feature mostly
+sunny days and fair nights. High temperatures both Mon/Tue should
+range around 50, and lows Mon night should cool into mid 20s. 
+
+&&
+
+.AVIATION...
+(18Z TAFS)
+Issued at 1051 AM CST Wed Dec 23 2026
+
+An active period of weather is forecast through 00z with multiple
+rounds of SHRA/TSRA producing localized MVFR conditions. Winds 
+will also be gusty out of the SE/S between 15-25 kts and a Wind 
+Advisory is in effect thru 06z. Low clouds will persist behind a 
+cold front even after precipitation tapers off this evening, 
+before returning to VFR levels late in the period. AWWs and 
+amendments may be needed, especially through 00z due to the 
+potential for TSRA at both terminals. 
+
+&&
+
+.HUN WATCHES/WARNINGS/ADVISORIES...
+AL...Wind Advisory until midnight CST tonight for ALZ001>010-016.
+
+TN...Wind Advisory until midnight CST tonight for TNZ076-096-097.
+
+&&
+
+$$
+
+NEAR TERM...AMP.24
+SHORT TERM....AMP.24
+LONG TERM....KTW
+AVIATION...AMP.24

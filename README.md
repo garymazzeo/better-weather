@@ -1,11 +1,11 @@
 # Better Weather
 
-Minimal static front-end (HTML/CSS/vanilla JavaScript) with **Chart.js**, backed by a small **PHP** proxy to the [National Weather Service API](https://www.weather.gov/documentation/services-web-api). Hourly charts use **`forecastGridData`** (temperature, dewpoint, wind chill, wind, humidity, sky cover, precip, and decoded weather) with day/night shading via **[SunCalc](https://github.com/mourner/suncalc)** (vendored). Twelve-hour narrative cards still use the standard grid `forecast` endpoint. Data covers roughly the **next seven days**.
+Minimal static front-end (HTML/CSS/vanilla JavaScript) with **Chart.js**, backed by a small **PHP** proxy to the [National Weather Service API](https://www.weather.gov/documentation/services-web-api). Hourly charts use **`forecastGridData`** (temperature, dewpoint, wind chill, wind, humidity, sky cover, precip, and decoded weather) with day/night shading via **[SunCalc](https://github.com/mourner/suncalc)** (vendored). Twelve-hour narrative cards still use the standard grid `forecast` endpoint. Data covers roughly the **next seven days**. Record highs and lows come from **[ACIS](https://www.rcc-acis.org/)**: the nearest long-running station if one is close, or else the nearest official NWS climate site. The browser requests these directly, so ACIS receives the approximate search area, not the exact location.
 
 ## Requirements
 
 - **PHP 8+** with the **curl** extension (`php -m | grep curl`)
-- **Node.js** (optional, only to install or update Chart.js into `js/vendor/`)
+- **Node.js** (optional, only to run the tests or to install or update Chart.js into `js/vendor/`)
 
 ## Local development
 
@@ -19,6 +19,8 @@ npm run serve
 Open `http://127.0.0.1:8080/`. The PHP server serves `index.html` and `/api/*.php` on the same origin so `fetch` works without a separate proxy.
 
 Use **Use my location** (HTTPS or localhost) or enter a **ZIP code**, or **city** and **state** (U.S.), then **Load forecast**.
+
+Light and dark themes follow the system setting. Theme colors, including the chart series, are custom properties at the top of `css/styles.css`. Run `npm test` to check their contrast.
 
 ## Deployment
 
