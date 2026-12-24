@@ -58,55 +58,65 @@
     return Math.ceil(ms / 3600000) * 3600000;
   }
 
-  /** NWS coverage string -> ordinal 0–4 (SChc…Ocnl style). */
-  function coverageOrdinal(coverage) {
-    if (!coverage || typeof coverage !== "string") return 0;
-    var c = coverage.toLowerCase();
-    if (c.indexOf("slight") >= 0 || c.indexOf("schc") >= 0) return 1;
-    if (c.indexOf("chance") >= 0 || c === "chc") return 2;
-    if (c.indexOf("likely") >= 0 || c === "lkly") return 3;
-    if (
-      c.indexOf("definite") >= 0 ||
-      c.indexOf("ocnl") >= 0 ||
-      c.indexOf("numerous") >= 0 ||
-      c.indexOf("widespread") >= 0
-    )
-      return 4;
-    return 0;
+  /** How each NWS weather type is shown. Types not listed aren't precipitation. */
+  var SHOWN_AS = {
+    rain: "rain",
+    rain_showers: "rain",
+    drizzle: "rain",
+    snow: "snow",
+    snow_showers: "snow",
+    freezing_rain: "freezingRain",
+    freezing_drizzle: "freezingRain",
+    sleet: "sleet",
+    thunderstorms: "thunder",
+  };
+
+  /** NWS coverage as a level: 1 slight chance, 2 chance, 3 likely, 4 definite. */
+  var COVERAGE_LEVELS = {
+    slight_chance: 1,
+    isolated: 1,
+    few: 1,
+    patchy: 1,
+    chance: 2,
+    scattered: 2,
+    areas: 2,
+    likely: 3,
+    numerous: 3,
+    definite: 4,
+    widespread: 4,
+    occasional: 4,
+    periods: 4,
+    frequent: 4,
+    intermittent: 4,
+    brief: 4,
+  };
+
+  /** Coverages that only say how likely it is. The others also say how it falls or where. */
+  var PLAIN_COVERAGES = ["slight_chance", "chance", "likely", "definite"];
+
+  /**
+   * An hour's level for each type, where 0 is not forecast. The details have the NWS
+   * coverage for the types where it says more than the level, such as {rain: "scattered"}.
+   */
+  function emptyWeather() {
+    return { rain: 0, thunder: 0, snow: 0, freezingRain: 0, sleet: 0, details: {} };
   }
 
-  function tokenOrdinal(weatherToken) {
-    if (!weatherToken || typeof weatherToken !== "string") return 0;
-    var w = weatherToken.toLowerCase();
-    if (w.indexOf("thunder") >= 0) return 4;
-    if (w.indexOf("rain") >= 0 || w.indexOf("shower") >= 0 || w.indexOf("drizzle") >= 0)
-      return 3;
-    if (w.indexOf("snow") >= 0 || w.indexOf("flurr") >= 0 || w.indexOf("blizzard") >= 0)
-      return 3;
-    if (w.indexOf("freezing rain") >= 0 || w.indexOf("freezing drizzle") >= 0) return 3;
-    if (w.indexOf("sleet") >= 0 || w.indexOf("ice pellet") >= 0) return 3;
-    return 0;
-  }
-
-  function classifyWeatherEntry(entry) {
-    var cov = coverageOrdinal(entry.coverage);
-    var wx = (entry.weather || "").toLowerCase();
-    var base = Math.max(cov, tokenOrdinal(entry.weather));
-    return {
-      rain: /rain|shower|drizzle/.test(wx) ? Math.max(base, cov || 1) : 0,
-      thunder: /thunder/.test(wx) ? Math.max(base, cov || 1) : 0,
-      snow: /snow|flurr|blizzard/.test(wx) ? Math.max(base, cov || 1) : 0,
-      freezingRain: /freezing rain|freezing drizzle/.test(wx) ? Math.max(base, cov || 1) : 0,
-      sleet: /sleet|ice pellets/.test(wx) ? Math.max(base, cov || 1) : 0,
-    };
-  }
-
-  function mergeWeatherMax(target, add) {
-    target.rain = Math.max(target.rain, add.rain);
-    target.thunder = Math.max(target.thunder, add.thunder);
-    target.snow = Math.max(target.snow, add.snow);
-    target.freezingRain = Math.max(target.freezingRain, add.freezingRain);
-    target.sleet = Math.max(target.sleet, add.sleet);
+  function addWeatherEntry(hour, entry) {
+    var type = entry && SHOWN_AS[entry.weather];
+    if (!type) return;
+    var coverage = entry.coverage;
+    /* Precipitation with a missing or unknown coverage is shown rather than hidden */
+    var level = COVERAGE_LEVELS[coverage] || 1;
+    var hasDetail = coverage in COVERAGE_LEVELS && PLAIN_COVERAGES.indexOf(coverage) < 0;
+    if (level > hour[type]) {
+      hour[type] = level;
+      if (hasDetail) hour.details[type] = coverage;
+      else delete hour.details[type];
+    } else if (level === hour[type] && !hasDetail) {
+      /* The word doesn't describe all of the precipitation at this level */
+      delete hour.details[type];
+    }
   }
 
   /**
@@ -140,13 +150,7 @@
   function alignWeatherSeries(values, hourStarts, rangeStart, rangeEnd) {
     var out = [];
     for (var h = 0; h < hourStarts.length; h++) {
-      out.push({
-        rain: 0,
-        thunder: 0,
-        snow: 0,
-        freezingRain: 0,
-        sleet: 0,
-      });
+      out.push(emptyWeather());
     }
     if (!values || !values.length) return out;
 
@@ -156,24 +160,12 @@
       if (!iv) continue;
       var list = row.value;
       if (!Array.isArray(list)) continue;
-      var agg = { rain: 0, thunder: 0, snow: 0, freezingRain: 0, sleet: 0 };
-      for (var j = 0; j < list.length; j++) {
-        mergeWeatherMax(agg, classifyWeatherEntry(list[j] || {}));
-      }
-      if (
-        agg.rain === 0 &&
-        agg.thunder === 0 &&
-        agg.snow === 0 &&
-        agg.freezingRain === 0 &&
-        agg.sleet === 0
-      )
-        continue;
-
       var h0 = Math.max(floorToHour(iv.startMs), rangeStart);
       var h1 = Math.min(ceilToHour(iv.endMs), rangeEnd);
       for (var t = h0; t < h1; t += 3600000) {
         var idx = Math.floor((t - rangeStart) / 3600000);
-        if (idx >= 0 && idx < out.length) mergeWeatherMax(out[idx], agg);
+        if (idx < 0 || idx >= out.length) continue;
+        for (var j = 0; j < list.length; j++) addWeatherEntry(out[idx], list[j]);
       }
     }
     return out;
@@ -393,9 +385,18 @@
     };
   }
 
+  /** Percent for each hour: the NWS thunder percentage, or else one based on the level. */
+  function thunderLine(timeline) {
+    return timeline.weather.map(function (hour, i) {
+      var percent = timeline.thunderPct[i];
+      if (percent != null) return percent;
+      return hour.thunder ? hour.thunder * 22 : null;
+    });
+  }
+
   global.BetterWeatherGrid = {
     parseValidTimeInterval: parseValidTimeInterval,
     buildHourlyTimeline: buildHourlyTimeline,
-    coverageOrdinal: coverageOrdinal,
+    thunderLine: thunderLine,
   };
 })(typeof window !== "undefined" ? window : this);

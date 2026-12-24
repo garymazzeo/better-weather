@@ -250,21 +250,6 @@
     return false;
   }
 
-  function thunderDisplay(wx, thunderPct) {
-    var out = [];
-    for (var i = 0; i < wx.length; i++) {
-      var p = thunderPct[i];
-      var tOrd = wx[i] ? wx[i].thunder : 0;
-      var bump = tOrd > 0 ? Math.min(100, tOrd * 22) : null;
-      if (p != null && !isNaN(p)) {
-        out.push(bump == null ? p : Math.max(p, bump));
-      } else {
-        out.push(bump);
-      }
-    }
-    return out;
-  }
-
   function setWrapVisible(id, vis) {
     var el = $(id);
     if (el) el.hidden = !vis;
@@ -783,7 +768,7 @@
       return false;
     }
 
-    var thunderLine = thunderDisplay(wx, timeline.thunderPct);
+    var thunderLine = BetterWeatherGrid.thunderLine(timeline);
     var hasThunderLine = showD && hasNumericSeries(thunderLine);
     stackedEl.classList.toggle("stacked-charts--two-axes", hasThunderLine);
 

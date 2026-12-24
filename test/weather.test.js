@@ -1,0 +1,162 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const window = {};
+const source = fs.readFileSync(path.join(__dirname, "..", "js", "gridSeries.js"), "utf8");
+vm.runInContext(source, vm.createContext({ window }));
+
+const TYPES = ["rain", "snow", "freezingRain", "sleet", "thunder"];
+
+/** The timeline's weather for each hour, from rows of [validTime, ...[weather, coverage]]. */
+function hoursOf(...rows) {
+  const values = rows.map(([validTime, ...entries]) => ({
+    validTime,
+    value: entries.map(([weather, coverage]) => ({ weather, coverage })),
+  }));
+  return window.BetterWeatherGrid.buildHourlyTimeline({ properties: { weather: { values } } })
+    .weather;
+}
+
+const HOUR = "2020-01-01T00:00:00+00:00/PT1H";
+
+/** Only the types that are forecast in one hour, such as {rain: 2}. */
+function levels(...entries) {
+  const [hour] = hoursOf([HOUR, ...entries]);
+  return Object.fromEntries(TYPES.filter((type) => hour[type]).map((type) => [type, hour[type]]));
+}
+
+test("shows the type and likelihood that NWS forecasts", () => {
+  assert.deepEqual(levels(["freezing_rain", "chance"]), { freezingRain: 2 });
+  assert.deepEqual(levels(["snow_showers", "slight_chance"]), { snow: 1 });
+  assert.deepEqual(levels(["snow", "slight_chance"]), { snow: 1 });
+  assert.deepEqual(levels(["rain_showers", "chance"]), { rain: 2 });
+  assert.deepEqual(levels(["thunderstorms", "isolated"]), { thunder: 1 });
+});
+
+/* Every weather name in https://api.weather.gov/openapi.json */
+test("every NWS weather type is shown as the right type, or not as precipitation", () => {
+  const shownAs = {
+    rain: ["rain", "rain_showers", "drizzle"],
+    snow: ["snow", "snow_showers"],
+    freezingRain: ["freezing_rain", "freezing_drizzle"],
+    sleet: ["sleet"],
+    thunder: ["thunderstorms"],
+  };
+  for (const [type, names] of Object.entries(shownAs)) {
+    for (const name of names) assert.deepEqual(levels([name, "likely"]), { [type]: 3 }, name);
+  }
+  const others = [
+    "blowing_dust", "blowing_sand", "blowing_snow", "fog", "freezing_fog", "freezing_spray",
+    "frost", "hail", "haze", "ice_crystals", "ice_fog", "smoke", "volcanic_ash", "water_spouts",
+    null, "something_new",
+  ];
+  for (const name of others) assert.deepEqual(levels([name, "definite"]), {}, String(name));
+});
+
+/* Every coverage name in https://api.weather.gov/openapi.json */
+test("every NWS coverage has its level, and a missing or unknown one is level 1", () => {
+  const names = {
+    1: ["slight_chance", "isolated", "few", "patchy", null, undefined, "something_new"],
+    2: ["chance", "scattered", "areas"],
+    3: ["likely", "numerous"],
+    4: ["definite", "widespread", "occasional", "periods", "frequent", "intermittent", "brief"],
+  };
+  for (const [level, coverages] of Object.entries(names)) {
+    for (const coverage of coverages) {
+      assert.deepEqual(levels(["snow", coverage]), { snow: Number(level) }, String(coverage));
+    }
+  }
+});
+
+test("each type keeps its own likelihood, and the higher one if listed twice", () => {
+  assert.deepEqual(
+    levels(["rain", "chance"], ["snow", "likely"], ["sleet", "slight_chance"], ["thunderstorms", "few"]),
+    { rain: 2, snow: 3, sleet: 1, thunder: 1 }
+  );
+  assert.deepEqual(levels(["rain", "slight_chance"], ["rain_showers", "likely"]), { rain: 3 });
+  assert.deepEqual(levels(["rain_showers", "likely"], ["rain", "slight_chance"]), { rain: 3 });
+});
+
+/** The detail words in one hour, such as {rain: "scattered"}. */
+function details(...entries) {
+  return { ...hoursOf([HOUR, ...entries])[0].details };
+}
+
+test("a coverage that says more than how likely keeps its word", () => {
+  const words = [
+    "occasional", "periods", "frequent", "intermittent", "brief",
+    "isolated", "few", "patchy", "scattered", "areas", "numerous", "widespread",
+  ];
+  for (const word of words) assert.deepEqual(details(["snow", word]), { snow: word });
+  for (const plain of ["slight_chance", "chance", "likely", "definite", null, "something_new"]) {
+    assert.deepEqual(details(["snow", plain]), {}, String(plain));
+  }
+  assert.deepEqual(details(["fog", "patchy"]), {});
+  assert.deepEqual(details(["rain", "scattered"], ["snow", "chance"], ["sleet", "brief"]), {
+    rain: "scattered",
+    sleet: "brief",
+  });
+});
+
+test("a type listed twice keeps a word only if it describes all of the highest level", () => {
+  const cases = [
+    /* The word belongs to the highest level */
+    [["rain", "occasional"], ["rain_showers", "chance"], { rain: "occasional" }],
+    [["rain", "chance"], ["rain_showers", "occasional"], { rain: "occasional" }],
+    /* The word belongs to a lower level */
+    [["rain", "likely"], ["rain_showers", "scattered"], {}],
+    [["rain", "scattered"], ["rain_showers", "likely"], {}],
+    /* Another entry at the level has no word */
+    [["rain", "definite"], ["rain_showers", "brief"], {}],
+    [["rain", "brief"], ["rain_showers", "definite"], {}],
+    /* Different words at the same level */
+    [["rain", "periods"], ["rain_showers", "brief"], { rain: "periods" }],
+    [["rain", "brief"], ["rain_showers", "periods"], { rain: "brief" }],
+  ];
+  for (const [first, second, expected] of cases) {
+    assert.deepEqual(details(first, second), expected, `${first} then ${second}`);
+  }
+  /* A plain entry between two words still rules both out */
+  assert.deepEqual(details(["rain", "brief"], ["drizzle", "definite"], ["rain", "periods"]), {});
+});
+
+test("each hour has its own levels and words, and overlapping rows follow the same rules", () => {
+  const hours = hoursOf(
+    ["2020-01-01T00:00:00+00:00/PT2H", ["snow", "scattered"]],
+    ["2020-01-01T01:00:00+00:00/PT2H", ["snow", "chance"], ["sleet", "few"]]
+  );
+  assert.deepEqual(
+    Array.from(hours, (hour) => [hour.snow, hour.sleet, { ...hour.details }]),
+    [
+      [2, 0, { snow: "scattered" }],
+      [2, 1, { sleet: "few" }],
+      [2, 1, { sleet: "few" }],
+    ]
+  );
+});
+
+test("thunder uses the NWS percentage when there is one, or else its likelihood", () => {
+  const start = "2020-01-01T0";
+  const timeline = window.BetterWeatherGrid.buildHourlyTimeline({
+    properties: {
+      weather: {
+        values: [
+          { validTime: start + "0:00:00+00:00/PT2H", value: [{ weather: "thunderstorms", coverage: "isolated" }] },
+          { validTime: start + "2:00:00+00:00/PT1H", value: [{ weather: "thunderstorms", coverage: "definite" }] },
+          { validTime: start + "3:00:00+00:00/PT2H", value: [] },
+        ],
+      },
+      probabilityOfThunder: { values: [
+        { validTime: start + "0:00:00+00:00/PT1H", value: 5 },
+        { validTime: start + "4:00:00+00:00/PT1H", value: 0 },
+      ] },
+    },
+  });
+  const line = window.BetterWeatherGrid.thunderLine(timeline);
+  assert.deepEqual(Array.from(line), [5, 22, 88, null, 0]);
+});
