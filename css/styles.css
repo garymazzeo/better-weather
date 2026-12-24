@@ -10,6 +10,7 @@
   --border: #ccd6e1;
   --text: #14212e;
   --text-muted: #4b5c6e;
+  --text-faint: #5d6c7c;
   --accent: #1b5fae;
   --on-accent: #ffffff;
   --accent-muted: #7ba3d3;
@@ -47,6 +48,7 @@
     --border: #304050;
     --text: #edf2f7;
     --text-muted: #a9b7c6;
+    --text-faint: #8494a5;
     --accent: #8cc4ff;
     --on-accent: #0c1a29;
     --accent-muted: #4a6f96;
@@ -853,6 +855,8 @@ body {
 }
 
 .period-card {
+  display: flex;
+  flex-direction: column;
   flex: 0 0 min(240px, 82vw);
   scroll-snap-align: start;
   border: 1px solid var(--border);
@@ -914,10 +918,74 @@ body {
 }
 
 .period-card__short {
-  margin: 0;
+  margin: 0 0 0.6rem;
   font-size: 0.85rem;
   color: var(--text-muted);
   line-height: 1.4;
+}
+
+/* At the bottom of the card, however long the forecast above it is */
+.period-card__record {
+  min-height: calc(1.4em + 0.5rem + 1px);
+  margin: auto 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+
+.period-card__record--near {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.records-source {
+  /* Keeps the loading bar's margin inside, so the page doesn't move */
+  display: flow-root;
+  min-height: 1.5em;
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-faint);
+}
+
+/* No records to show: keep the space, so the page doesn't move */
+.period-card__record:empty {
+  border-top-color: transparent;
+}
+
+.records-loading .period-card__record {
+  border-top-color: var(--border);
+}
+
+.records-loading .period-card__record::after,
+.records-loading .records-source::after {
+  content: "";
+  display: block;
+  width: 9.5rem;
+  max-width: 100%;
+  height: 0.7em;
+  margin-top: 0.35em;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--border) 25%, var(--card) 50%, var(--border) 75%);
+  background-size: 200% 100%;
+  opacity: 0.7;
+  animation: chart-skeleton-shimmer 1.4s linear infinite;
+}
+
+.records-loading .records-source::after {
+  width: 16rem;
+}
+
+.records-fade-in .period-card__record:not(:empty),
+.records-fade-in .records-source {
+  animation: records-fade-in 0.4s ease-out;
+}
+
+@keyframes records-fade-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .site-footer {

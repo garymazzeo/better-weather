@@ -46,7 +46,7 @@ for (const [name, theme] of Object.entries({ light, dark })) {
       ["--danger-text", "--danger-bg"],
       ["--text", "--accent-soft"],
     ];
-    for (const text of ["--text", "--text-muted", "--accent"]) {
+    for (const text of ["--text", "--text-muted", "--text-faint", "--accent"]) {
       for (const surface of ["--bg", "--card", "--night"]) pairs.push([text, surface]);
     }
     for (const [text, surface] of pairs) {

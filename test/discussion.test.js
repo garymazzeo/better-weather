@@ -169,6 +169,43 @@ test("empty input has no blocks", () => {
   for (const empty of ["", " \r\n\t\n", null, undefined]) assert.deepEqual(parse(empty), []);
 });
 
+test("a section left with only its issue time is not shown", () => {
+  const titles = (text) =>
+    Array.from(window.BetterWeatherDiscussion.parseSections(text), (section) => section.title);
+  const issued = ".PREV DISCUSSION...\nIssued at 102 PM EST Wed Dec 23 2026\n\n";
+  const rest = "AVIATION...\n\nLow clouds across the region.\n\n&&\n\n.CLIMATE...\nRecord highs.\n";
+  assert.deepEqual(titles(issued + rest), ["CLIMATE"]);
+  assert.deepEqual(titles(issued + "Showers tonight.\n\n" + rest), ["PREV DISCUSSION", "CLIMATE"]);
+});
+
+test("only the aviation and marine parts of a section are left out", () => {
+  const text = `.PREV DISCUSSION...
+Issued at 240 AM EST Wed Dec 23 2026
+
+AVIATION...
+Low clouds.
+
+DTW THRESHOLD PROBABILITIES...
+* High confidence in rain.
+
+DISCUSSION...
+Showers tonight.
+
+MARINE...
+Gales.
+
+CLIMATE...
+Record highs.
+
+$$
+Forecaster`;
+  const [section] = window.BetterWeatherDiscussion.parseSections(text);
+  assert.equal(
+    section.body,
+    "Issued at 240 AM EST Wed Dec 23 2026\n\nDISCUSSION...\nShowers tonight.\n\nCLIMATE...\nRecord highs."
+  );
+});
+
 /* Complete products issued on 2026-12-23 by Anchorage, Billings, Detroit,
    Huntsville and San Francisco */
 const samples = path.join(__dirname, "fixtures", "discussions");

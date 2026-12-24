@@ -1063,9 +1063,73 @@
       short.className = "period-card__short";
       short.textContent = p.shortForecast || p.detailedForecast || "";
 
+      /* Filled in by showRecords; there from the start so the cards don't grow */
+      var record = document.createElement("p");
+      record.className = "period-card__record";
+
       card.appendChild(short);
+      card.appendChild(record);
       container.appendChild(card);
     }
+  }
+
+  function acisRequest(method, params) {
+    return fetch("https://data.rcc-acis.org/" + method, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+      signal: AbortSignal.timeout(30000),
+    }).then(function (res) {
+      if (!res.ok) throw new Error("Climate records request failed");
+      return res.json();
+    });
+  }
+
+  /** The last records request, reused while the place and dates stay the same. */
+  var recordsKey = "";
+  var recordsPromise = null;
+
+  /** Add record highs and lows to the period cards. The forecast is fine without them. */
+  function showRecords(lat, lon, gridGeo, forecastGeo) {
+    var periods = (forecastGeo.properties || {}).periods || [];
+    var section = $("section-periods");
+    var source = $("records-source");
+    var lines = $("period-strip").querySelectorAll(".period-card__record");
+    var elevation = (gridGeo.properties || {}).elevation;
+    var hasMeters = elevation && typeof elevation.value === "number";
+    var place = { lat: lat, lon: lon, feet: hasMeters ? elevation.value * 3.28084 : null };
+
+    var key = [lat, lon, periods.length && periods[0].startTime.slice(0, 10)].join();
+    var isNew = key !== recordsKey;
+    /* A refresh reuses records that have loaded, so it has nothing to animate */
+    var isWaiting = isNew || section.classList.contains("records-loading");
+    section.classList.toggle("records-fade-in", isWaiting);
+    if (isNew) {
+      section.classList.add("records-loading");
+      source.textContent = "";
+      recordsKey = key;
+      recordsPromise = BetterWeatherRecords.load(acisRequest, place, periods);
+    }
+    var promise = recordsPromise;
+    promise
+      .then(function (records) {
+        if (key !== recordsKey || !records) return;
+        periods.forEach(function (period, i) {
+          var record = BetterWeatherRecords.describe(period, records);
+          if (!record) return;
+          lines[i].textContent = record.text;
+          lines[i].classList.toggle("period-card__record--near", record.near);
+        });
+        source.textContent = BetterWeatherRecords.describeSource(records);
+      })
+      .catch(function (err) {
+        console.warn(err);
+        /* Try again on the next refresh */
+        if (key === recordsKey) recordsKey = "";
+      });
+    promise.catch(function () {}).then(function () {
+      if (promise === recordsPromise) section.classList.remove("records-loading");
+    });
   }
 
   function updateLocationReadout(pointsData) {
@@ -1159,109 +1223,6 @@
     return "";
   }
 
-  function afdNormName(n) {
-    return String(n)
-      .toUpperCase()
-      .replace(/[^A-Z0-9]+/g, " ")
-      .trim();
-  }
-
-  function afdIsOmittedSectionName(n) {
-    var k = afdNormName(n);
-    return (
-      k === "AVIATION" ||
-      k.indexOf("AVIATION") === 0 ||
-      k === "MARINE" ||
-      k.indexOf("MARINE") === 0 ||
-      k === "WATERCRAFT" ||
-      k.indexOf("WATERCRAFT") === 0 ||
-      k === "COASTAL WATERS" ||
-      k.indexOf("COASTAL WATERS") === 0
-    );
-  }
-
-  /** Embedded sub-headers inside a section (e.g. MARINE... under PREV DISCUSSION). */
-  function afdIsEmbeddedOmittedHeader(line) {
-    var t = String(line || "").trim();
-    if (!t) return false;
-    var m = t.match(/^\.?([A-Z][A-Z0-9 /-]{1,42})\.{2,3}\s*$/);
-    if (!m) return false;
-    return afdIsOmittedSectionName(m[1]);
-  }
-
-  function cleanAfdSectionBody(bodyLines) {
-    var lines = bodyLines.slice();
-
-    for (var i = 0; i < lines.length; i++) {
-      if (afdIsEmbeddedOmittedHeader(lines[i])) {
-        lines = lines.slice(0, i);
-        break;
-      }
-    }
-
-    for (var j = 0; j < lines.length; j++) {
-      if (String(lines[j]).trim() === "$$") {
-        lines = lines.slice(0, j);
-        break;
-      }
-    }
-
-    while (lines.length) {
-      var last = String(lines[lines.length - 1]).trim();
-      if (last === "" || last === "&&" || last === "$$") {
-        lines.pop();
-        continue;
-      }
-      break;
-    }
-
-    /* Keep the first line's indent, which can line up a table's header */
-    return lines.join("\n").replace(/^(?:\s*\n)+/, "").trimEnd();
-  }
-
-  function parseAfdSections(productText) {
-    var raw = String(productText || "");
-    if (!raw.trim()) return [];
-
-    var lines = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-
-    var sectionStarts = [];
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i];
-      var m = line.match(/^\.(?<name>[A-Z0-9][A-Z0-9 \/-]{2,40}?)(?:\.\.\.|\.{2}|\.)/);
-      if (!m) continue;
-      var nm = (m.groups && m.groups.name) || m[1] || "";
-      nm = String(nm).trim();
-      if (!nm) continue;
-      sectionStarts.push({ idx: i, name: nm });
-    }
-
-    if (!sectionStarts.length) return [];
-
-    var out = [];
-    for (var si = 0; si < sectionStarts.length; si++) {
-      var s = sectionStarts[si];
-      var startLine = s.idx;
-      var endLine = si + 1 < sectionStarts.length ? sectionStarts[si + 1].idx : lines.length;
-      var headerLine = lines[startLine] || "";
-      var bodyLines = lines.slice(startLine + 1, endLine);
-
-      var title = s.name;
-      if (afdIsOmittedSectionName(title)) continue;
-
-      var body = cleanAfdSectionBody(bodyLines);
-      if (!body) continue;
-
-      out.push({
-        title: title,
-        headerLine: headerLine.trim(),
-        body: body,
-      });
-    }
-
-    return out;
-  }
-
   /** NWS /products/{id} returns flat JSON-LD; grid GeoJSON uses properties. */
   function afdProductFields(afdProduct) {
     if (!afdProduct) return {};
@@ -1324,7 +1285,7 @@
       meta.hidden = !metaParts.length;
     }
 
-    var sections = parseAfdSections(text);
+    var sections = BetterWeatherDiscussion.parseSections(text);
     if (sectionsEl) sectionsEl.innerHTML = "";
 
     if (sections && sections.length && sectionsEl) {
@@ -1496,6 +1457,7 @@
         }
 
         renderPeriodCards($("period-strip"), forecastGeo);
+        showRecords(lat, lon, gridGeo, forecastGeo);
 
         if (secChart) secChart.hidden = !chartsOk;
         if (secPeriods) secPeriods.hidden = false;
@@ -1649,6 +1611,15 @@
         dlg.showModal();
         var zip = $("input-zip");
         if (zip) zip.focus();
+      });
+      /* Outside the dialog's content is its backdrop. The press must start there too,
+         so that dragging to select text in a field doesn't close it. */
+      var pressedOutside = false;
+      dlg.addEventListener("pointerdown", function (e) {
+        pressedOutside = e.target === dlg;
+      });
+      dlg.addEventListener("click", function (e) {
+        if (pressedOutside && e.target === dlg) tryCloseLocationDialog();
       });
     }
 

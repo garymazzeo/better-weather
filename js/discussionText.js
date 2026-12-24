@@ -1,6 +1,6 @@
 /**
- * Forecast discussion text: undoes the line breaks NWS adds about every 70
- * characters, and keeps the ones that carry meaning.
+ * Forecast discussion text: splits the product into sections, and undoes the line
+ * breaks NWS adds about every 70 characters, keeping the ones that carry meaning.
  * No page access, so it can be tested in Node.
  */
 (function (global) {
@@ -173,5 +173,120 @@
     return blocks;
   }
 
-  global.BetterWeatherDiscussion = { parse: parse };
+  function afdNormName(n) {
+    return String(n)
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, " ")
+      .trim();
+  }
+
+  function afdIsOmittedSectionName(n) {
+    var k = afdNormName(n);
+    return (
+      k === "AVIATION" ||
+      k.indexOf("AVIATION") === 0 ||
+      k === "MARINE" ||
+      k.indexOf("MARINE") === 0 ||
+      k === "WATERCRAFT" ||
+      k.indexOf("WATERCRAFT") === 0 ||
+      k === "COASTAL WATERS" ||
+      k.indexOf("COASTAL WATERS") === 0
+    );
+  }
+
+  /* Topics that end an omitted part inside a section. Other headings there, such as
+     "DTW THRESHOLD PROBABILITIES...", are details of the omitted part. */
+  var OTHER_TOPIC =
+    /^(?:KEY MESSAGES?|UPDATE|SYNOPSIS|DISCUSSION|NEAR TERM|SHORT TERM|LONG TERM|EXTENDED|CLIMATE|HYDROLOGY|FIRE WEATHER|BEACHES|TIDES|COASTAL FLOODING)\b(?!.*\b(?:AVIATION|MARINE)\b)/;
+
+  /** Name in a sub-header line inside a section, such as "MARINE...", or "". */
+  function embeddedHeaderName(line) {
+    var m = line.trim().match(/^\.?([A-Z][A-Z0-9 /-]{1,42})\.{2,3}$/);
+    return m ? m[1] : "";
+  }
+
+  function cleanAfdSectionBody(bodyLines) {
+    var omitting = false;
+    var lines = bodyLines.filter(function (line) {
+      var name = embeddedHeaderName(line);
+      if (name && afdIsOmittedSectionName(name)) omitting = true;
+      else if (OTHER_TOPIC.test(name)) omitting = false;
+      return !omitting;
+    });
+
+    for (var j = 0; j < lines.length; j++) {
+      if (String(lines[j]).trim() === "$$") {
+        lines = lines.slice(0, j);
+        break;
+      }
+    }
+
+    while (lines.length) {
+      var last = String(lines[lines.length - 1]).trim();
+      if (last === "" || last === "&&" || last === "$$") {
+        lines.pop();
+        continue;
+      }
+      break;
+    }
+
+    /* Keep the first line's indent, which can line up a table's header */
+    return lines.join("\n").replace(/^(?:\s*\n)+/, "").trimEnd();
+  }
+
+  /** False for a body with only its issue time, left when the rest was omitted. */
+  function hasContent(body) {
+    return body.split("\n").some(function (line) {
+      return line.trim() && !/^\s*(?:issued|updated)\s.*\d{4}\s*$/i.test(line);
+    });
+  }
+
+  /**
+   * The product's sections, without the aviation and marine ones.
+   * @returns {object[]} {title, headerLine, body}, or none if it can't be split
+   */
+  function parseSections(productText) {
+    var raw = String(productText || "");
+    if (!raw.trim()) return [];
+
+    var lines = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+
+    var sectionStarts = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var m = line.match(/^\.(?<name>[A-Z0-9][A-Z0-9 \/-]{2,40}?)(?:\.\.\.|\.{2}|\.)/);
+      if (!m) continue;
+      var nm = (m.groups && m.groups.name) || m[1] || "";
+      nm = String(nm).trim();
+      if (!nm) continue;
+      sectionStarts.push({ idx: i, name: nm });
+    }
+
+    if (!sectionStarts.length) return [];
+
+    var out = [];
+    for (var si = 0; si < sectionStarts.length; si++) {
+      var s = sectionStarts[si];
+      var startLine = s.idx;
+      var endLine = si + 1 < sectionStarts.length ? sectionStarts[si + 1].idx : lines.length;
+      var headerLine = lines[startLine] || "";
+      var bodyLines = lines.slice(startLine + 1, endLine);
+
+      var title = s.name;
+      if (afdIsOmittedSectionName(title)) continue;
+
+      var body = cleanAfdSectionBody(bodyLines);
+      if (!hasContent(body)) continue;
+
+      out.push({
+        title: title,
+        headerLine: headerLine.trim(),
+        body: body,
+      });
+    }
+
+    return out;
+  }
+
+  global.BetterWeatherDiscussion = { parse: parse, parseSections: parseSections };
 })(typeof window !== "undefined" ? window : this);
