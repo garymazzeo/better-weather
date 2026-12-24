@@ -312,30 +312,95 @@
               </div>
             </div>
             <div
-              class="stacked-charts__panel stacked-charts__panel--ice"
-              id="wrap-panel-e"
+              class="stacked-charts__panel stacked-charts__panel--precipitation"
+              id="wrap-precipitation"
               hidden
             >
               <div class="stacked-charts__head">
-                <p class="stacked-charts__label">Snow, freezing rain, sleet</p>
-                <ul class="stacked-charts__legend-items" id="legend-panel-e"></ul>
+                <p class="stacked-charts__label">Precipitation</p>
+                <p class="precipitation-none" id="precipitation-none" hidden>
+                  No precipitation expected
+                </p>
               </div>
-              <div class="stacked-charts__row">
-                <div class="chart-axis" aria-hidden="true"></div>
-                <div
-                  class="chart-scroll"
-                  tabindex="0"
-                  role="group"
-                  aria-label="Winter precipitation by hour"
-                  aria-describedby="chart-scroll-hint"
-                >
-                  <div class="chart-plot">
-                    <div class="chart-night"></div>
-                    <div class="chart-marker"></div>
-                    <canvas id="chart-panel-e" role="img" aria-label="Winter precipitation chart"></canvas>
+              <div class="precipitation-row" id="wrap-panel-rain" hidden>
+                <ul class="stacked-charts__legend-items" id="legend-panel-rain"></ul>
+                <div class="stacked-charts__row">
+                  <div class="chart-axis" aria-hidden="true"></div>
+                  <div
+                    class="chart-scroll"
+                    tabindex="0"
+                    role="group"
+                    aria-label="Rain likelihood by hour"
+                    aria-describedby="chart-scroll-hint"
+                  >
+                    <div class="chart-plot">
+                      <div class="chart-night"></div>
+                      <div class="chart-marker"></div>
+                      <canvas id="chart-panel-rain" role="img" aria-label="Rain likelihood chart"></canvas>
+                    </div>
                   </div>
+                  <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
                 </div>
-                <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
+              </div>
+              <div class="precipitation-row" id="wrap-panel-snow" hidden>
+                <ul class="stacked-charts__legend-items" id="legend-panel-snow"></ul>
+                <div class="stacked-charts__row">
+                  <div class="chart-axis" aria-hidden="true"></div>
+                  <div
+                    class="chart-scroll"
+                    tabindex="0"
+                    role="group"
+                    aria-label="Snow likelihood by hour"
+                    aria-describedby="chart-scroll-hint"
+                  >
+                    <div class="chart-plot">
+                      <div class="chart-night"></div>
+                      <div class="chart-marker"></div>
+                      <canvas id="chart-panel-snow" role="img" aria-label="Snow likelihood chart"></canvas>
+                    </div>
+                  </div>
+                  <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
+                </div>
+              </div>
+              <div class="precipitation-row" id="wrap-panel-freezingRain" hidden>
+                <ul class="stacked-charts__legend-items" id="legend-panel-freezingRain"></ul>
+                <div class="stacked-charts__row">
+                  <div class="chart-axis" aria-hidden="true"></div>
+                  <div
+                    class="chart-scroll"
+                    tabindex="0"
+                    role="group"
+                    aria-label="Freezing rain likelihood by hour"
+                    aria-describedby="chart-scroll-hint"
+                  >
+                    <div class="chart-plot">
+                      <div class="chart-night"></div>
+                      <div class="chart-marker"></div>
+                      <canvas id="chart-panel-freezingRain" role="img" aria-label="Freezing rain likelihood chart"></canvas>
+                    </div>
+                  </div>
+                  <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
+                </div>
+              </div>
+              <div class="precipitation-row" id="wrap-panel-sleet" hidden>
+                <ul class="stacked-charts__legend-items" id="legend-panel-sleet"></ul>
+                <div class="stacked-charts__row">
+                  <div class="chart-axis" aria-hidden="true"></div>
+                  <div
+                    class="chart-scroll"
+                    tabindex="0"
+                    role="group"
+                    aria-label="Sleet likelihood by hour"
+                    aria-describedby="chart-scroll-hint"
+                  >
+                    <div class="chart-plot">
+                      <div class="chart-night"></div>
+                      <div class="chart-marker"></div>
+                      <canvas id="chart-panel-sleet" role="img" aria-label="Sleet likelihood chart"></canvas>
+                    </div>
+                  </div>
+                  <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
+                </div>
               </div>
             </div>
           </div>

@@ -7,8 +7,10 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const window = {};
-const source = fs.readFileSync(path.join(__dirname, "..", "js", "gridSeries.js"), "utf8");
-vm.runInContext(source, vm.createContext({ window }));
+const context = vm.createContext({ window });
+for (const file of ["gridSeries.js", "chartLabels.js"]) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8"), context);
+}
 
 const TYPES = ["rain", "snow", "freezingRain", "sleet", "thunder"];
 
@@ -101,6 +103,60 @@ test("a coverage that says more than how likely keeps its word", () => {
     rain: "scattered",
     sleet: "brief",
   });
+});
+
+/* The NWS coverage names and wording listed in #22 */
+test("the legend names the likelihood, and adds the detail word when there is one", () => {
+  const legends = {
+    slight_chance: "Slight chance",
+    chance: "Chance",
+    likely: "Likely",
+    definite: "Definite",
+    isolated: "Slight chance, isolated",
+    few: "Slight chance, in a few places",
+    patchy: "Slight chance, patchy",
+    scattered: "Chance, scattered",
+    areas: "Chance, in some areas",
+    numerous: "Likely, in many places",
+    widespread: "Definite, widespread",
+    occasional: "Definite, occasional",
+    periods: "Definite, in periods",
+    frequent: "Definite, frequent",
+    intermittent: "Definite, intermittent",
+    brief: "Definite, brief",
+  };
+  const legend = (hour, type) =>
+    window.BetterWeatherLabels.formatValue("coverage", hour[type], hour.details[type]);
+  for (const [coverage, text] of Object.entries(legends)) {
+    const [hour] = hoursOf([HOUR, ["snow", coverage]]);
+    assert.equal(legend(hour, "snow"), text);
+    assert.equal(legend(hour, "rain"), "None");
+  }
+});
+
+test("only types forecast somewhere in the timeline have a row, in a fixed order", () => {
+  const typesOf = (...rows) =>
+    Array.from(window.BetterWeatherGrid.precipitationTypes(hoursOf(...rows)));
+  const LATER = "2020-01-01T05:00:00+00:00/PT1H";
+  assert.deepEqual(typesOf([HOUR, ["snow", "likely"]], [LATER, ["rain", "chance"]]), [
+    "rain",
+    "snow",
+  ]);
+  assert.deepEqual(
+    typesOf([HOUR, ["sleet", "chance"], ["freezing_rain", "chance"], ["snow", "chance"], ["rain", null]]),
+    ["rain", "snow", "freezingRain", "sleet"]
+  );
+  assert.deepEqual(typesOf([HOUR, [null, null]], [LATER, ["fog", "patchy"], ["thunderstorms", "chance"]]), []);
+});
+
+test("a forecast with no weather data isn't mistaken for a dry one", () => {
+  const build = (properties) =>
+    window.BetterWeatherGrid.buildHourlyTimeline({ properties }).hasWeather;
+  const temperature = { values: [{ validTime: HOUR, value: 1 }] };
+  assert.equal(build({ temperature }), false);
+  assert.equal(build({ temperature, weather: { values: [] } }), false);
+  const dry = { values: [{ validTime: HOUR, value: [{ weather: null, coverage: null }] }] };
+  assert.equal(build({ temperature, weather: dry }), true);
 });
 
 test("a type listed twice keeps a word only if it describes all of the highest level", () => {

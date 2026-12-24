@@ -69,12 +69,15 @@ for (const [name, theme] of Object.entries({ light, dark })) {
 test("every custom property used by the page and charts is defined", () => {
   const known = new Set([...Object.keys(light), "--chart-plot-width", "--plot-height", "--level"]);
   const app = read("js/app.js");
-  const names = [...app.matchAll(/(?:line|bar)Series\(\s*"[^"]+",\s*[^"]+?(?:\("\w+"\))?,\s*"([\w-]+)"/g)];
-  assert.equal(names.length, series.length);
+  const names = [
+    ...app.matchAll(/(?:line|bar)Series\(\s*"[^"]+",\s*[^"]+?(?:\("\w+"\))?,\s*"([\w-]+)"/g),
+    ...app.matchAll(/\bcolorName: "([\w-]+)"/g),
+  ].map((m) => "--series-" + m[1]);
+  assert.deepEqual([...new Set(names)].sort(), [...series].sort());
   const used = [
     ...[...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]),
     ...[...(app + read("js/chartPlugins.js")).matchAll(/"(--[\w-]*\w)"/g)].map((m) => m[1]),
-    ...names.map((m) => "--series-" + m[1]),
+    ...names,
   ];
   assert.deepEqual([...new Set(used)].filter((name) => !known.has(name)), []);
 });

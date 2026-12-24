@@ -245,6 +245,7 @@
         skyCover: [],
         thunderPct: [],
         weather: [],
+        hasWeather: false,
         quantitativePrecipitationInches: [],
         updateTime: props.updateTime || null,
       };
@@ -378,6 +379,8 @@
       skyCover: sky,
       thunderPct: thunder,
       weather: weather,
+      /* Without any, the hours above say nothing is forecast when it isn't known */
+      hasWeather: wvals.length > 0,
       quantitativePrecipitationInches: quantitativePrecipitationInches,
       updateTime: props.updateTime || null,
       rangeStartMs: rangeStart,
@@ -394,9 +397,21 @@
     });
   }
 
+  var PRECIPITATION_TYPES = ["rain", "snow", "freezingRain", "sleet"];
+
+  /** The types forecast in at least one hour of a timeline's weather, in the order of the page's rows. */
+  function precipitationTypes(weather) {
+    return PRECIPITATION_TYPES.filter(function (type) {
+      return weather.some(function (hour) {
+        return hour[type] > 0;
+      });
+    });
+  }
+
   global.BetterWeatherGrid = {
     parseValidTimeInterval: parseValidTimeInterval,
     buildHourlyTimeline: buildHourlyTimeline,
     thunderLine: thunderLine,
+    precipitationTypes: precipitationTypes,
   };
 })(typeof window !== "undefined" ? window : this);

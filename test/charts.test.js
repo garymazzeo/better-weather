@@ -27,8 +27,11 @@ test("legend values carry their unit, and zero is not missing", () => {
     ["amount", 0.114, "0.11 in"],
     ["amount", 0.004, "<0.01 in"],
     ["amount", 0, "0 in"],
-    ["coverage", 3, "Lkly"],
     ["coverage", 0, "None"],
+    ["coverage", 1, "Slight chance"],
+    ["coverage", 2, "Chance"],
+    ["coverage", 3, "Likely"],
+    ["coverage", 4, "Definite"],
   ];
   for (const [format, value, text] of cases) assert.equal(formatValue(format, value), text);
   for (const missing of [null, undefined, NaN]) {
@@ -39,11 +42,14 @@ test("legend values carry their unit, and zero is not missing", () => {
 test("line labels skip empty values but keep zero degrees", () => {
   assert.equal(formatLabel("temperature", 0), "0°");
   assert.equal(formatLabel("speed", 22.7), "23");
-  assert.equal(formatLabel("coverage", 4), "Ocnl");
   for (const format of ["speed", "percent", "amount", "coverage"]) {
     assert.equal(formatLabel(format, 0), "");
   }
   assert.equal(formatLabel("temperature", null), "");
+});
+
+test("likelihoods have no labels on the bars, since the axis names them", () => {
+  for (const level of [0, 1, 2, 3, 4]) assert.equal(formatLabel("coverage", level), "");
 });
 
 const area = { left: 0, right: 200, top: 0, bottom: 100 };

@@ -259,6 +259,8 @@
   /** Space above each plot: a row for the dates, then room for labels on high values. */
   var DATE_ROOM = 18;
   var LABEL_ROOM = 18;
+  /** The same for plots without number labels: just room for the selected hour's ring. */
+  var RING_ROOM = 8;
   /** Width of the card-colored stroke behind lines and labels that cross bars. */
   var BAR_GAP = 7;
 
@@ -299,7 +301,12 @@
       for (var j = 0; j < view.series.length; j++) {
         var entry = view.series[j];
         var v = entry.dataset.data[selectedHour];
-        entry.value.textContent = BetterWeatherLabels.formatValue(entry.dataset.valueFormat, v);
+        var details = entry.dataset.details;
+        entry.value.textContent = BetterWeatherLabels.formatValue(
+          entry.dataset.valueFormat,
+          v,
+          details && details[selectedHour]
+        );
         entry.ring.hidden = v == null || isNaN(v);
         if (!entry.ring.hidden) {
           entry.ring.style.transform =
@@ -539,14 +546,18 @@
     );
   }
 
-  /** One bar per hour, drawn under any lines in the same chart. */
-  function barSeries(label, data, colorName, valueFormat) {
+  /**
+   * One bar per hour, drawn under any lines in the same chart.
+   * @param {string[]} [details] - NWS coverage to add to each hour's legend value
+   */
+  function barSeries(label, data, colorName, valueFormat, details) {
     return {
       type: "bar",
       label: label,
       data: data,
       colorVar: "--series-" + colorName,
       valueFormat: valueFormat,
+      details: details,
       backgroundColor: seriesColor,
       categoryPercentage: 1,
       barPercentage: 0.8,
@@ -600,6 +611,14 @@
   function coverageScale() {
     return valueScale({ min: 0, max: 4 }, { stepSize: 1, callback: ordinalTickCallback });
   }
+
+  /** Rows of the precipitation panel, by type. The type is also the row's key in index.html. */
+  var PRECIPITATION_ROWS = {
+    rain: { label: "Rain", colorName: "rain-coverage" },
+    snow: { label: "Snow", colorName: "snow" },
+    freezingRain: { label: "Freezing rain", colorName: "freezing-rain" },
+    sleet: { label: "Sleet", colorName: "sleet" },
+  };
 
   function buildGridCharts(pointsData, timeline) {
     /* A background refresh keeps the selected time, whose index may have moved */
@@ -659,11 +678,12 @@
     }
 
     /**
-     * @param {string} key - panel letter in index.html
+     * @param {string} key - panel letter or precipitation type in index.html
      * @param {object} scales - y, and y1 for a second axis on the right
-     * @param {object[]} extraPlugins - drawn under the number labels
+     * @param {object[]} [extraPlugins] - drawn under the number labels
+     * @param {number} [topRoom] - space between the dates and the plot
      */
-    function addChart(key, datasets, scales, extraPlugins) {
+    function addChart(key, datasets, scales, extraPlugins, topRoom) {
       var panel = $("wrap-panel-" + key);
       panel.classList.toggle("stacked-charts__panel--two-axes", !!scales.y1);
       var chart = new Chart($("chart-panel-" + key), {
@@ -676,7 +696,7 @@
           maintainAspectRatio: false,
           events: [],
           pointRadius: pointRadius,
-          layout: { autoPadding: false, padding: { top: DATE_ROOM + LABEL_ROOM, bottom: 4 } },
+          layout: { autoPadding: false, padding: { top: DATE_ROOM + (topRoom || LABEL_ROOM), bottom: 4 } },
           plugins: { legend: { display: false }, tooltip: { enabled: false } },
           scales: Object.assign(
             {
@@ -753,17 +773,19 @@
       hasNumericSeries(timeline.thunderPct) ||
       hasNumericSeries(wxSeries("rain")) ||
       hasQpf;
-    var showE = wx.some(function (w) {
-      return w.snow || w.freezingRain || w.sleet;
-    });
+    var types = BetterWeatherGrid.precipitationTypes(wx);
 
     setWrapVisible("wrap-panel-a", showA);
     setWrapVisible("wrap-panel-b", showB);
     setWrapVisible("wrap-panel-c", showC);
     setWrapVisible("wrap-panel-d", showD);
-    setWrapVisible("wrap-panel-e", showE);
+    setWrapVisible("wrap-precipitation", timeline.hasWeather);
+    setWrapVisible("precipitation-none", !types.length);
+    Object.keys(PRECIPITATION_ROWS).forEach(function (type) {
+      setWrapVisible("wrap-panel-" + type, types.indexOf(type) >= 0);
+    });
 
-    if (!showA && !showB && !showC && !showD && !showE) {
+    if (!showA && !showB && !showC && !showD && !types.length) {
       showStatus("Grid forecast has no plottable data.", "error");
       return false;
     }
@@ -771,6 +793,8 @@
     var thunderLine = BetterWeatherGrid.thunderLine(timeline);
     var hasThunderLine = showD && hasNumericSeries(thunderLine);
     stackedEl.classList.toggle("stacked-charts--two-axes", hasThunderLine);
+    /* Every chart gets the wider axis, so that their hours still line up */
+    stackedEl.classList.toggle("stacked-charts--named-levels", types.length > 0 || !hasQpf);
 
     if (showA) {
       addChart(
@@ -887,21 +911,19 @@
       addChart("d", datasetsD, scalesD, [lineCasing]);
     }
 
-    if (showE) {
+    types.forEach(function (type) {
+      var row = PRECIPITATION_ROWS[type];
+      var details = wx.map(function (w) {
+        return w.details[type];
+      });
       addChart(
-        "e",
-        [
-          lineSeries("Snow", wxSeries("snow"), "snow", "solid", "coverage", { stepped: "before" }),
-          lineSeries("Freezing rain", wxSeries("freezingRain"), "freezing-rain", "dashed", "coverage", {
-            stepped: "before",
-          }),
-          lineSeries("Sleet", wxSeries("sleet"), "sleet", "dotted", "coverage", {
-            stepped: "before",
-          }),
-        ],
-        { y: coverageScale() }
+        type,
+        [barSeries(row.label, wxSeries(type), row.colorName, "coverage", details)],
+        { y: coverageScale() },
+        [],
+        RING_ROOM
       );
-    }
+    });
 
     chartHours = hourStarts;
     hourFormatter = makeHourFormatter(tz);

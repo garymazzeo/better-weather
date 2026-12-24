@@ -37,6 +37,7 @@
   --radius: 12px;
   --page-gutter: 1rem;
   --axis-width: 44px;
+  --axis-right-width: 44px;
   --font: "Outfit", system-ui, sans-serif;
 }
 
@@ -673,9 +674,35 @@ body {
   --plot-height: 190px;
 }
 
+/* The same at every width: the axis, night shading and marker are placed only when a
+   chart is built, so a height that changed on rotation would misalign them. */
 .stacked-charts__panel--wx,
-.stacked-charts__panel--ice {
+.stacked-charts__panel--precipitation {
   --plot-height: 160px;
+}
+
+/* Room for the level names; "Slight chance" takes two lines on a phone */
+.stacked-charts--named-levels {
+  --axis-width: 58px;
+}
+
+@media (min-width: 640px) {
+  .stacked-charts--named-levels {
+    --axis-width: 92px;
+  }
+}
+
+.precipitation-none {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.precipitation-row + .precipitation-row {
+  margin-top: 0.5rem;
+}
+
+.precipitation-row .stacked-charts__legend-items {
+  padding: 0 0.75rem;
 }
 
 .stacked-charts__head {
@@ -745,12 +772,15 @@ body {
 
 .chart-axis span {
   position: absolute;
+  left: 0;
   right: 6px;
+  line-height: 1;
+  text-align: right;
   transform: translateY(-50%);
-  white-space: nowrap;
 }
 
 .chart-axis--right {
+  flex-basis: var(--axis-right-width);
   display: none;
 }
 
@@ -759,8 +789,9 @@ body {
 }
 
 .chart-axis--right span {
-  right: auto;
+  right: 0;
   left: 6px;
+  text-align: left;
 }
 
 .chart-scroll {
@@ -788,7 +819,7 @@ body {
 /* A second axis narrows its chart's scroller; matching room at the end of the
    others lets every chart scroll exactly as far. */
 .stacked-charts--two-axes .stacked-charts__panel:not(.stacked-charts__panel--two-axes) .chart-plot {
-  padding-right: var(--axis-width);
+  padding-right: var(--axis-right-width);
 }
 
 /* Night shading and the marker sit under the transparent canvas, rings over it */
@@ -818,7 +849,8 @@ body {
 }
 
 /* Except here, where bars would hide the marker */
-.stacked-charts__panel--wx .chart-marker {
+.stacked-charts__panel--wx .chart-marker,
+.stacked-charts__panel--precipitation .chart-marker {
   z-index: 1;
 }
 

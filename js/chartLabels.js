@@ -5,7 +5,23 @@
 (function (global) {
   "use strict";
 
-  var COVERAGE_WORDS = ["None", "SChc", "Chc", "Lkly", "Ocnl"];
+  var COVERAGE_WORDS = ["None", "Slight chance", "Chance", "Likely", "Definite"];
+
+  /** Legend wording for the NWS coverages that say more than how likely it is. */
+  var DETAIL_WORDS = {
+    isolated: "isolated",
+    few: "in a few places",
+    patchy: "patchy",
+    scattered: "scattered",
+    areas: "in some areas",
+    numerous: "in many places",
+    widespread: "widespread",
+    occasional: "occasional",
+    periods: "in periods",
+    frequent: "frequent",
+    intermittent: "intermittent",
+    brief: "brief",
+  };
 
   function round(v) {
     return String(Math.round(v));
@@ -22,30 +38,35 @@
 
   /**
    * toText: value without its unit; unit: added in legends; labelUnit: added on the lines;
-   * labelZero: zero is worth a label on the line; width: legend room in characters.
+   * labelZero: zero is worth a label on the line; noLabel: the axis says it all;
+   * width: legend room in characters.
    */
   var FORMATS = {
     temperature: { toText: round, unit: "°", labelUnit: "°", labelZero: true, width: 4 },
     speed: { toText: round, unit: " mph", labelUnit: "", width: 6 },
     percent: { toText: round, unit: "%", labelUnit: "%", width: 4 },
     amount: { toText: inches, unit: " in", labelUnit: "", width: 8 },
-    coverage: { toText: coverageWord, unit: "", labelUnit: "", width: 5 },
+    coverage: { toText: coverageWord, unit: "", noLabel: true, width: 13 },
   };
 
   function isMissing(v) {
     return v == null || isNaN(v);
   }
 
-  /** Legend text, such as "47°". Missing values show a dash. */
-  function formatValue(format, v) {
+  /**
+   * Legend text, such as "47°". Missing values show a dash.
+   * @param {string} [detail] - NWS coverage to add, as in "Chance, scattered"
+   */
+  function formatValue(format, v, detail) {
     if (isMissing(v)) return "–";
-    return FORMATS[format].toText(v) + FORMATS[format].unit;
+    var text = FORMATS[format].toText(v) + FORMATS[format].unit;
+    return detail ? text + ", " + DETAIL_WORDS[detail] : text;
   }
 
   /** Text beside a point or bar, or "" for no label. */
   function formatLabel(format, v) {
     var f = FORMATS[format];
-    if (isMissing(v) || (v === 0 && !f.labelZero)) return "";
+    if (f.noLabel || isMissing(v) || (v === 0 && !f.labelZero)) return "";
     return f.toText(v) + f.labelUnit;
   }
 
