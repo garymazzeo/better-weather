@@ -27,11 +27,6 @@
     return String(Math.round(v));
   }
 
-  function inches(v) {
-    if (v === 0) return "0";
-    return v < 0.01 ? "<0.01" : v.toFixed(2);
-  }
-
   function coverageWord(v) {
     return COVERAGE_WORDS[Math.round(v)] || "";
   }
@@ -39,14 +34,13 @@
   /**
    * toText: value without its unit; unit: added in legends; labelUnit: added on the lines;
    * labelZero: zero is worth a label on the line; noLabel: the axis says it all;
-   * width: legend room in characters.
+   * width: legend room in characters, for values that share a legend.
    */
   var FORMATS = {
     temperature: { toText: round, unit: "°", labelUnit: "°", labelZero: true, width: 4 },
     speed: { toText: round, unit: " mph", labelUnit: "", width: 6 },
     percent: { toText: round, unit: "%", labelUnit: "%", width: 4 },
-    amount: { toText: inches, unit: " in", labelUnit: "", width: 8 },
-    coverage: { toText: coverageWord, unit: "", noLabel: true, width: 13 },
+    coverage: { toText: coverageWord, unit: "", noLabel: true },
   };
 
   function isMissing(v) {
@@ -63,7 +57,7 @@
     return detail ? text + ", " + DETAIL_WORDS[detail] : text;
   }
 
-  /** Text beside a point or bar, or "" for no label. */
+  /** Text beside a point, or "" for no label. */
   function formatLabel(format, v) {
     var f = FORMATS[format];
     if (f.noLabel || isMissing(v) || (v === 0 && !f.labelZero)) return "";
@@ -72,6 +66,45 @@
 
   function legendWidth(format) {
     return FORMATS[format].width;
+  }
+
+  /** How each row's block totals are written: NWS measures snow less finely than liquid. */
+  var TOTALS = {
+    rain: { decimals: 2, substance: " of rain" },
+    snow: { decimals: 1, substance: " of snow" },
+    freezingRain: { decimals: 2, substance: " of ice" },
+    liquid: { decimals: 2, substance: "" },
+  };
+
+  /** Rounded inches. An amount too small to show is "<0.01", not zero. */
+  function inchesText(row, inches) {
+    var decimals = TOTALS[row].decimals;
+    var text = inches.toFixed(decimals);
+    return Number(text) === 0 ? "<" + Math.pow(10, -decimals).toFixed(decimals) : text;
+  }
+
+  function formatHour(ms, timeZone) {
+    return new Intl.DateTimeFormat("en-US", { timeZone: timeZone, hour: "numeric" }).format(
+      new Date(ms)
+    );
+  }
+
+  /** Legend text for a whole block, such as "0.2 in of snow, 10 AM–4 PM". */
+  function formatTotal(row, block, timeZone) {
+    return (
+      inchesText(row, block.inches) + " in" + TOTALS[row].substance + ", " +
+      formatHour(block.startMs, timeZone) + "–" + formatHour(block.endMs, timeZone)
+    );
+  }
+
+  /**
+   * Text inside a block's box, such as "0.2 in", or as much of it as there is room for.
+   * @param {function(string): boolean} fits
+   */
+  function formatBlockLabel(row, inches, fits) {
+    var number = inchesText(row, inches);
+    if (fits(number + " in")) return number + " in";
+    return fits(number) ? number : "";
   }
 
   /* Text box around a baseline, for 12px labels */
@@ -86,8 +119,7 @@
    * Choose a baseline for each label, above or below its point, so that none
    * overlap. A label that fits in neither place is left out. Labels at the ends
    * of the timeline move sideways to stay inside the area.
-   * @param {object[][]} columns - one array per labeled hour of {x, y, width}, plus
-   *   onBar for a label that must stay above its point, because its bar is below
+   * @param {object[][]} columns - one array per labeled hour of {x, y, width}
    * @param {object} area - {left, right, top, bottom} that labels must stay inside
    * @returns {object[]} the labels that fit, each with a baseline
    */
@@ -119,8 +151,7 @@
 
       order.forEach(function (label) {
         var spots = [label.y - ABOVE, label.y + BELOW];
-        if (label.onBar) spots.pop();
-        else if (label === bottom) spots.reverse();
+        if (label === bottom) spots.reverse();
         for (var i = 0; i < spots.length; i++) {
           if (!fits(label, spots[i])) continue;
           placed.push(Object.assign({}, label, { baseline: spots[i] }));
@@ -135,6 +166,9 @@
     formatValue: formatValue,
     formatLabel: formatLabel,
     legendWidth: legendWidth,
+    formatHour: formatHour,
+    formatTotal: formatTotal,
+    formatBlockLabel: formatBlockLabel,
     placeLabels: placeLabels,
   };
 })(typeof window !== "undefined" ? window : this);

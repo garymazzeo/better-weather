@@ -28,7 +28,6 @@
   --series-precip-chance: #8f5200;
   --series-humidity: #13703a;
   --series-sky-cover: #0369a1;
-  --series-rain-amount: #1d4ed8;
   --series-rain-coverage: #13703a;
   --series-thunder: #c81e1e;
   --series-snow: #0369a1;
@@ -37,7 +36,6 @@
   --radius: 12px;
   --page-gutter: 1rem;
   --axis-width: 44px;
-  --axis-right-width: 44px;
   --font: "Outfit", system-ui, sans-serif;
 }
 
@@ -67,7 +65,6 @@
     --series-precip-chance: #fbbf24;
     --series-humidity: #4ade80;
     --series-sky-cover: #38bdf8;
-    --series-rain-amount: #60a5fa;
     --series-rain-coverage: #4ade80;
     --series-thunder: #f87171;
     --series-snow: #7dd3fc;
@@ -595,8 +592,7 @@ body {
   height: 216px;
 }
 
-.chart-skeleton__row--wx,
-.chart-skeleton__row--ice {
+.chart-skeleton__row--precipitation {
   height: 166px;
 }
 
@@ -676,9 +672,10 @@ body {
 
 /* The same at every width: the axis, night shading and marker are placed only when a
    chart is built, so a height that changed on rotation would misalign them. */
-.stacked-charts__panel--wx,
 .stacked-charts__panel--precipitation {
   --plot-height: 160px;
+  /* Matches STRIP_ROOM in js/app.js */
+  --strip-room: 22px;
 }
 
 /* Room for the level names; "Slight chance" takes two lines on a phone */
@@ -699,6 +696,15 @@ body {
 
 .precipitation-row + .precipitation-row {
   margin-top: 0.5rem;
+}
+
+/* Room for the totals under the bars */
+.precipitation-row--totals {
+  --plot-height: calc(160px + var(--strip-room));
+}
+
+.precipitation-row--liquid {
+  --plot-height: 34px;
 }
 
 .precipitation-row .stacked-charts__legend-items {
@@ -737,11 +743,11 @@ body {
   line-height: 1.35;
 }
 
-/* Sample of the series line: color and style are set per series */
 .stacked-charts__legend-line {
   flex-shrink: 0;
-  width: 18px;
-  border-top: 3px solid;
+  width: 30px;
+  height: 4px;
+  stroke-width: 3px;
 }
 
 .stacked-charts__legend-bar {
@@ -755,6 +761,24 @@ body {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text);
+}
+
+.stacked-charts__legend-value--fixed {
+  display: inline-block;
+}
+
+/* Moves to the next line whole, rather than breaking inside a time */
+.stacked-charts__legend-value--total {
+  white-space: nowrap;
+}
+
+/* Always room for that line, so the charts don't move as the hour changes */
+@media (max-width: 639px) {
+  .precipitation-row--totals .stacked-charts__legend-items,
+  .precipitation-row--liquid .stacked-charts__legend-items {
+    min-height: 2.35rem;
+    align-content: flex-end;
+  }
 }
 
 .stacked-charts__row {
@@ -779,21 +803,6 @@ body {
   transform: translateY(-50%);
 }
 
-.chart-axis--right {
-  flex-basis: var(--axis-right-width);
-  display: none;
-}
-
-.stacked-charts__panel--two-axes .chart-axis--right {
-  display: block;
-}
-
-.chart-axis--right span {
-  right: 0;
-  left: 6px;
-  text-align: left;
-}
-
 .chart-scroll {
   flex: 1 1 0;
   min-width: 0;
@@ -814,12 +823,6 @@ body {
   width: var(--chart-plot-width);
   height: var(--plot-height);
   cursor: crosshair;
-}
-
-/* A second axis narrows its chart's scroller; matching room at the end of the
-   others lets every chart scroll exactly as far. */
-.stacked-charts--two-axes .stacked-charts__panel:not(.stacked-charts__panel--two-axes) .chart-plot {
-  padding-right: var(--axis-right-width);
 }
 
 /* Night shading and the marker sit under the transparent canvas, rings over it */
@@ -849,7 +852,6 @@ body {
 }
 
 /* Except here, where bars would hide the marker */
-.stacked-charts__panel--wx .chart-marker,
 .stacked-charts__panel--precipitation .chart-marker {
   z-index: 1;
 }
@@ -868,6 +870,39 @@ body {
   border: 2px solid var(--text);
   border-radius: 50%;
   background: var(--card);
+}
+
+/* Totals for blocks of time, each over the hours it covers */
+.block-strip {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.block-strip__box {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--night);
+  color: var(--text-muted);
+  /* Like the number labels on the charts */
+  font: 600 12px/20px system-ui, "Outfit", sans-serif;
+  white-space: nowrap;
+}
+
+.block-strip__box--selected {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.block-strip__label {
+  flex-shrink: 0;
 }
 
 .period-strip {

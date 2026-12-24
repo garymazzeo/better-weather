@@ -187,6 +187,38 @@
     return kmh * 0.621371;
   }
 
+  var INCHES_PER_UNIT = { mm: 1 / 25.4, m: 1000 / 25.4 };
+
+  /**
+   * NWS gives amounts as totals for a block of time, so they stay whole instead of
+   * being copied onto hours. Zero is kept, because it differs from an unknown amount.
+   * @returns {{startMs: number, endMs: number, inches: number, from: number, to: number}[]}
+   *   startMs and endMs are the whole block. from and to are the part in the timeline, as
+   *   the index of its first hour and of the hour after its last.
+   */
+  function amountBlocks(props, key, rangeStart, rangeEnd) {
+    var unit = String((props[key] && props[key].uom) || "").split(":").pop();
+    var inchesPerUnit = INCHES_PER_UNIT[unit];
+    var blocks = [];
+    /* No amount is better than one in the wrong unit */
+    if (!inchesPerUnit) return blocks;
+    layerValues(props, key).forEach(function (row) {
+      var iv = parseValidTimeInterval(row.validTime);
+      if (!iv || typeof row.value !== "number") return;
+      var start = Math.max(floorToHour(iv.startMs), rangeStart);
+      var end = Math.min(ceilToHour(iv.endMs), rangeEnd);
+      if (start >= end) return;
+      blocks.push({
+        startMs: iv.startMs,
+        endMs: iv.endMs,
+        inches: row.value * inchesPerUnit,
+        from: (start - rangeStart) / 3600000,
+        to: (end - rangeStart) / 3600000,
+      });
+    });
+    return blocks;
+  }
+
   /**
    * @param {object} gridGeoJson - full /gridpoints/{wfo}/{x},{y} Feature
    * @returns {object} timeline + aligned series
@@ -245,8 +277,9 @@
         skyCover: [],
         thunderPct: [],
         weather: [],
+        earlierWeather: [],
         hasWeather: false,
-        quantitativePrecipitationInches: [],
+        amounts: { liquid: [], snow: [], ice: [] },
         updateTime: props.updateTime || null,
       };
     }
@@ -342,22 +375,14 @@
 
     var weather = alignWeatherSeries(wvals, hourStarts, rangeStart, rangeEnd);
 
-    var qpfLayerMeta = props.quantitativePrecipitation;
-    var qpfUom = (qpfLayerMeta && qpfLayerMeta.uom && String(qpfLayerMeta.uom)) || "";
-    function qpfToInches(v) {
-      if (v == null || typeof v !== "number" || isNaN(v)) return null;
-      var u = qpfUom.toLowerCase();
-      if (u.indexOf("mm") >= 0) return v / 25.4;
-      if (u.indexOf("m") >= 0 && u.indexOf("mm") < 0) return v * 39.3700787;
-      return v;
-    }
-    var quantitativePrecipitationInches = alignNumericSeries(
-      layerValues(props, "quantitativePrecipitation"),
-      hourStarts,
-      rangeStart,
-      rangeEnd,
-      qpfToInches
-    );
+    /* The hours before the timeline that its first liquid total also covers */
+    var liquid = amountBlocks(props, "quantitativePrecipitation", rangeStart, rangeEnd);
+    var liquidStart = liquid.reduce(function (start, block) {
+      return Math.min(start, floorToHour(block.startMs));
+    }, rangeStart);
+    var earlierHours = [];
+    for (var e = liquidStart; e < rangeStart; e += 3600000) earlierHours.push(e);
+    var earlierWeather = alignWeatherSeries(wvals, earlierHours, liquidStart, rangeStart);
 
     var temperatureF = tempC.map(cToF);
     var dewpointF = dewC.map(cToF);
@@ -379,9 +404,14 @@
       skyCover: sky,
       thunderPct: thunder,
       weather: weather,
+      earlierWeather: earlierWeather,
       /* Without any, the hours above say nothing is forecast when it isn't known */
       hasWeather: wvals.length > 0,
-      quantitativePrecipitationInches: quantitativePrecipitationInches,
+      amounts: {
+        liquid: liquid,
+        snow: amountBlocks(props, "snowfallAmount", rangeStart, rangeEnd),
+        ice: amountBlocks(props, "iceAccumulation", rangeStart, rangeEnd),
+      },
       updateTime: props.updateTime || null,
       rangeStartMs: rangeStart,
       rangeEndMs: rangeEnd,
@@ -408,10 +438,35 @@
     });
   }
 
+  /**
+   * The amount blocks for each row that shows totals: a precipitation type, or "liquid"
+   * for the row of its own. Rows with nothing above zero are left out.
+   */
+  function precipitationTotals(timeline) {
+    var types = precipitationTypes(timeline.weather);
+    var amounts = timeline.amounts;
+    var rows = {};
+    if (types.indexOf("snow") >= 0) rows.snow = amounts.snow;
+    if (types.indexOf("freezingRain") >= 0) rows.freezingRain = amounts.ice;
+    /* NWS doesn't say how much of the liquid is rain, unless rain is all there is. The
+       first total can include snow or ice from hours that are already over. */
+    var liquidTypes = precipitationTypes(timeline.earlierWeather.concat(timeline.weather));
+    var onlyRain = types.length === 1 && liquidTypes.length === 1 && types[0] === "rain";
+    rows[onlyRain ? "rain" : "liquid"] = amounts.liquid;
+    Object.keys(rows).forEach(function (row) {
+      var hasTotal = rows[row].some(function (block) {
+        return block.inches > 0;
+      });
+      if (!hasTotal) delete rows[row];
+    });
+    return rows;
+  }
+
   global.BetterWeatherGrid = {
     parseValidTimeInterval: parseValidTimeInterval,
     buildHourlyTimeline: buildHourlyTimeline,
     thunderLine: thunderLine,
     precipitationTypes: precipitationTypes,
+    precipitationTotals: precipitationTotals,
   };
 })(typeof window !== "undefined" ? window : this);

@@ -67,10 +67,10 @@ for (const [name, theme] of Object.entries({ light, dark })) {
 }
 
 test("every custom property used by the page and charts is defined", () => {
-  const known = new Set([...Object.keys(light), "--chart-plot-width", "--plot-height", "--level"]);
+  const known = new Set([...Object.keys(light), "--chart-plot-width", "--plot-height", "--strip-room", "--level"]);
   const app = read("js/app.js");
   const names = [
-    ...app.matchAll(/(?:line|bar)Series\(\s*"[^"]+",\s*[^"]+?(?:\("\w+"\))?,\s*"([\w-]+)"/g),
+    ...app.matchAll(/lineSeries\(\s*"[^"]+",\s*[^"]+?,\s*"([\w-]+)"/g),
     ...app.matchAll(/\bcolorName: "([\w-]+)"/g),
   ].map((m) => "--series-" + m[1]);
   assert.deepEqual([...new Set(names)].sort(), [...series].sort());

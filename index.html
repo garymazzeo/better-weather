@@ -177,8 +177,7 @@
           <div class="chart-skeleton__row chart-skeleton__row--temp" aria-hidden="true"></div>
           <div class="chart-skeleton__row chart-skeleton__row--wind" aria-hidden="true"></div>
           <div class="chart-skeleton__row chart-skeleton__row--humidity" aria-hidden="true"></div>
-          <div class="chart-skeleton__row chart-skeleton__row--wx" aria-hidden="true"></div>
-          <div class="chart-skeleton__row chart-skeleton__row--ice" aria-hidden="true"></div>
+          <div class="chart-skeleton__row chart-skeleton__row--precipitation" aria-hidden="true"></div>
         </div>
 
         <div id="chart-well" hidden>
@@ -223,7 +222,6 @@
                     <canvas id="chart-panel-a" role="img" aria-label="Temperature chart"></canvas>
                   </div>
                 </div>
-                <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
               </div>
             </div>
             <div
@@ -252,7 +250,6 @@
                     <canvas id="chart-panel-b" role="img" aria-label="Wind chart"></canvas>
                   </div>
                 </div>
-                <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
               </div>
             </div>
             <div
@@ -262,7 +259,7 @@
             >
               <div class="stacked-charts__head">
                 <p class="stacked-charts__label">
-                  Relative humidity, precip chance, sky cover (%)
+                  Relative humidity, precip chance, sky cover<span id="label-thunder">, thunder</span> (%)
                 </p>
                 <ul class="stacked-charts__legend-items" id="legend-panel-c"></ul>
               </div>
@@ -272,43 +269,15 @@
                   class="chart-scroll"
                   tabindex="0"
                   role="group"
-                  aria-label="Humidity and sky by hour"
+                  aria-label="Percentages by hour"
                   aria-describedby="chart-scroll-hint"
                 >
                   <div class="chart-plot">
                     <div class="chart-night"></div>
                     <div class="chart-marker"></div>
-                    <canvas id="chart-panel-c" role="img" aria-label="Humidity and sky chart"></canvas>
+                    <canvas id="chart-panel-c" role="img" aria-label="Humidity, precipitation chance and sky chart"></canvas>
                   </div>
                 </div>
-                <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
-              </div>
-            </div>
-            <div
-              class="stacked-charts__panel stacked-charts__panel--wx"
-              id="wrap-panel-d"
-              hidden
-            >
-              <div class="stacked-charts__head">
-                <p class="stacked-charts__label" id="label-panel-d">Rain and thunder</p>
-                <ul class="stacked-charts__legend-items" id="legend-panel-d"></ul>
-              </div>
-              <div class="stacked-charts__row">
-                <div class="chart-axis" aria-hidden="true"></div>
-                <div
-                  class="chart-scroll"
-                  tabindex="0"
-                  role="group"
-                  aria-label="Rain and thunder by hour"
-                  aria-describedby="chart-scroll-hint"
-                >
-                  <div class="chart-plot">
-                    <div class="chart-night"></div>
-                    <div class="chart-marker"></div>
-                    <canvas id="chart-panel-d" role="img" aria-label="Rain and thunder chart"></canvas>
-                  </div>
-                </div>
-                <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
               </div>
             </div>
             <div
@@ -339,7 +308,6 @@
                       <canvas id="chart-panel-rain" role="img" aria-label="Rain likelihood chart"></canvas>
                     </div>
                   </div>
-                  <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
                 </div>
               </div>
               <div class="precipitation-row" id="wrap-panel-snow" hidden>
@@ -359,7 +327,6 @@
                       <canvas id="chart-panel-snow" role="img" aria-label="Snow likelihood chart"></canvas>
                     </div>
                   </div>
-                  <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
                 </div>
               </div>
               <div class="precipitation-row" id="wrap-panel-freezingRain" hidden>
@@ -379,7 +346,6 @@
                       <canvas id="chart-panel-freezingRain" role="img" aria-label="Freezing rain likelihood chart"></canvas>
                     </div>
                   </div>
-                  <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
                 </div>
               </div>
               <div class="precipitation-row" id="wrap-panel-sleet" hidden>
@@ -399,7 +365,21 @@
                       <canvas id="chart-panel-sleet" role="img" aria-label="Sleet likelihood chart"></canvas>
                     </div>
                   </div>
-                  <div class="chart-axis chart-axis--right" aria-hidden="true"></div>
+                </div>
+              </div>
+              <div class="precipitation-row precipitation-row--liquid" id="wrap-panel-liquid" hidden>
+                <ul class="stacked-charts__legend-items" id="legend-panel-liquid"></ul>
+                <div class="stacked-charts__row">
+                  <div class="chart-axis" aria-hidden="true"></div>
+                  <div
+                    class="chart-scroll"
+                    tabindex="0"
+                    role="group"
+                    aria-label="Liquid totals"
+                    aria-describedby="chart-scroll-hint"
+                  >
+                    <div class="chart-plot"></div>
+                  </div>
                 </div>
               </div>
             </div>

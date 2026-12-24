@@ -24,9 +24,6 @@ test("legend values carry their unit, and zero is not missing", () => {
     ["speed", 22.7, "23 mph"],
     ["speed", 0, "0 mph"],
     ["percent", 0, "0%"],
-    ["amount", 0.114, "0.11 in"],
-    ["amount", 0.004, "<0.01 in"],
-    ["amount", 0, "0 in"],
     ["coverage", 0, "None"],
     ["coverage", 1, "Slight chance"],
     ["coverage", 2, "Chance"],
@@ -42,7 +39,7 @@ test("legend values carry their unit, and zero is not missing", () => {
 test("line labels skip empty values but keep zero degrees", () => {
   assert.equal(formatLabel("temperature", 0), "0°");
   assert.equal(formatLabel("speed", 22.7), "23");
-  for (const format of ["speed", "percent", "amount", "coverage"]) {
+  for (const format of ["speed", "percent", "coverage"]) {
     assert.equal(formatLabel(format, 0), "");
   }
   assert.equal(formatLabel("temperature", null), "");
@@ -65,13 +62,6 @@ test("a label that would leave the plot moves to the other side, or is skipped",
   const [flipped] = placeLabels([[label(50, 4)]], area);
   assert.ok(flipped.baseline > 4);
   assert.equal(placeLabels([[label(50, 50)]], { ...area, top: 45, bottom: 55 }).length, 0);
-});
-
-test("a bar's label is never placed inside the bar", () => {
-  const bar = { ...label(50, 60), onBar: true };
-  const placed = placeLabels([[bar, label(50, 40)]], area);
-  assert.ok(placed.find((l) => l.onBar).baseline < 60);
-  assert.equal(placeLabels([[{ ...bar, y: 4 }]], area).length, 0);
 });
 
 test("labels at the ends of the timeline shift sideways to stay visible", () => {
