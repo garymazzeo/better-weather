@@ -112,6 +112,12 @@
     return name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " ");
   }
 
+  /** Hail that NWS gives only as a detail of a storm, so it depends on there being one. */
+  var STORM_HAIL = {
+    small_hail: "Small, in any storms",
+    large_hail: "Large, in any storms",
+  };
+
   /**
    * Legend text for a hazard whose name is beside it. For hazards, NWS coverage is mostly
    * about how much of the area is affected, so it isn't given as a likelihood.
@@ -119,13 +125,16 @@
    */
   function formatHazardCoverage(block) {
     if (!block) return "None";
-    return block.coverage ? nwsName(block.coverage) : "";
+    if (!block.coverage) return "";
+    return STORM_HAIL[block.coverage] || nwsName(block.coverage);
   }
 
-  /** Text inside a hazard's box, or "" if there isn't room. */
+  /** Text inside a hazard's box, or as much of it as there is room for. */
   function formatHazardBlock(type, block, fits) {
     var text = formatHazardCoverage(block) || nwsName(type);
-    return fits(text) ? text : "";
+    if (fits(text)) return text;
+    var size = block.coverage in STORM_HAIL ? text.split(",")[0] : "";
+    return size && fits(size) ? size : "";
   }
 
   /* Text box around a baseline, for 12px labels */

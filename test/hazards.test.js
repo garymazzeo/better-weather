@@ -14,11 +14,11 @@ for (const file of ["gridSeries.js", "chartLabels.js"]) {
 const { buildHourlyTimeline, hazardRows, precipitationTypes } = window.BetterWeatherGrid;
 const { formatHazard, formatHazardCoverage, formatHazardBlock } = window.BetterWeatherLabels;
 
-/** Weather for the timeline, from rows of [first hour, duration, ...[weather, coverage]]. */
+/** Weather for the timeline, from rows of [first hour, duration, ...[weather, coverage, attributes]]. */
 function weatherOf(...rows) {
   const values = rows.map(([hour, duration, ...entries]) => ({
     validTime: `2020-01-01T${hour}:00:00+00:00/${duration}`,
-    value: entries.map(([weather, coverage]) => ({ weather, coverage })),
+    value: entries.map(([weather, coverage, attributes]) => ({ weather, coverage, attributes })),
   }));
   return buildHourlyTimeline({ properties: { weather: { values } } }).weather;
 }
@@ -140,4 +140,39 @@ test("a missing or unknown coverage shows only the hazard's name", () => {
 test("a box has its coverage only if there is room", () => {
   assert.equal(formatHazardBlock("fog", { coverage: "slight_chance" }, () => true), "Slight chance");
   assert.equal(formatHazardBlock("fog", { coverage: "slight_chance" }, () => false), "");
+});
+
+test("hail listed as a detail of a storm is on the hail line, without the storm's coverage", () => {
+  const storm = (...attributes) => ["thunderstorms", "likely", attributes];
+  const hail = (...entries) => linesOf(["00", "PT1H", ...entries]);
+  assert.deepEqual(hail(storm("small_hail")), { hail: [[0, 1, "small_hail"]] });
+  assert.deepEqual(hail(storm("gusty_wind", "large_hail")), { hail: [[0, 1, "large_hail"]] });
+  assert.deepEqual(hail(storm("small_hail", "large_hail")), { hail: [[0, 1, "large_hail"]] });
+  assert.deepEqual(hail(storm("large_hail"), storm("small_hail")), { hail: [[0, 1, "large_hail"]] });
+  /* The rest of the attributes in the NWS API description */
+  const others = [
+    "damaging_wind", "dry_thunderstorms", "flooding", "gusty_wind", "heavy_rain", "tornadoes",
+  ];
+  assert.deepEqual(hail(storm(...others)), {});
+  assert.deepEqual(hail(["thunderstorms", "likely", null]), {});
+  /* The storm itself is still thunder */
+  assert.equal(weatherOf(["00", "PT1H", storm("small_hail")])[0].thunder, 3);
+});
+
+test("hail forecast in its own right comes before a storm's hail", () => {
+  const storm = ["thunderstorms", "likely", ["large_hail"]];
+  for (const entries of [[storm, ["hail", "isolated"]], [["hail", "isolated"], storm]]) {
+    assert.deepEqual(linesOf(["00", "PT1H", ...entries]), { hail: [[0, 1, "isolated"]] });
+  }
+  /* Unless its coverage isn't known, when the size says more */
+  assert.deepEqual(linesOf(["00", "PT1H", ["hail", null], storm]), { hail: [[0, 1, "large_hail"]] });
+});
+
+test("a storm's hail says its size and that it depends on storms, or just its size", () => {
+  const large = { coverage: "large_hail" };
+  assert.equal(formatHazardCoverage({ coverage: "small_hail" }), "Small, in any storms");
+  assert.equal(formatHazardCoverage(large), "Large, in any storms");
+  assert.equal(formatHazardBlock("hail", large, () => true), "Large, in any storms");
+  assert.equal(formatHazardBlock("hail", large, (text) => text.length <= 5), "Large");
+  assert.equal(formatHazardBlock("hail", large, () => false), "");
 });

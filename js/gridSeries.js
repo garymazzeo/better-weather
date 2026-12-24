@@ -113,24 +113,40 @@
    * An hour's level for each type, where 0 is not forecast. The details have the NWS
    * coverage for the types where it says more than the level, such as {rain: "scattered"}.
    * The hazards have the NWS coverage for each hazard forecast, or null if it isn't known.
+   * Hail that is only a detail of a storm has "small_hail" or "large_hail" instead.
    */
   function emptyWeather() {
     return { rain: 0, thunder: 0, snow: 0, freezingRain: 0, sleet: 0, details: {}, hazards: {} };
   }
 
+  /** NWS attributes for hail in a storm. They rank below any known coverage of hail itself. */
+  var STORM_HAIL_RANKS = { small_hail: 0.25, large_hail: 0.5 };
+
+  function hazardRank(coverage) {
+    return COVERAGE_LEVELS[coverage] || STORM_HAIL_RANKS[coverage] || 0;
+  }
+
   /**
    * A line has room for one coverage, so a hazard listed twice in an hour keeps the one
-   * with the higher level, or the first one if they are equal.
+   * with the higher rank, or the first one if they are equal.
    */
-  function addHazard(hour, entry) {
-    var type = entry.weather;
-    var level = COVERAGE_LEVELS[entry.coverage] || 0;
-    if (type in hour.hazards && level <= (COVERAGE_LEVELS[hour.hazards[type]] || 0)) return;
-    hour.hazards[type] = level ? entry.coverage : null;
+  function addHazard(hour, type, coverage) {
+    var rank = hazardRank(coverage);
+    if (type in hour.hazards && rank <= hazardRank(hour.hazards[type])) return;
+    hour.hazards[type] = rank ? coverage : null;
+  }
+
+  function addHazards(hour, entry) {
+    if (HAZARD_TYPES.indexOf(entry.weather) >= 0) addHazard(hour, entry.weather, entry.coverage);
+    if (!Array.isArray(entry.attributes)) return;
+    entry.attributes.forEach(function (attribute) {
+      /* The entry's coverage is for the storm, not for its hail */
+      if (attribute in STORM_HAIL_RANKS) addHazard(hour, "hail", attribute);
+    });
   }
 
   function addWeatherEntry(hour, entry) {
-    if (entry && HAZARD_TYPES.indexOf(entry.weather) >= 0) addHazard(hour, entry);
+    if (entry) addHazards(hour, entry);
     var type = entry && SHOWN_AS[entry.weather];
     if (!type) return;
     var coverage = entry.coverage;
@@ -492,7 +508,7 @@
 
   /**
    * A row for each hazard forecast in at least one hour of a timeline's weather. Its blocks
-   * are runs of hours with the same coverage.
+   * are runs of hours with the same coverage, or the same size for a storm's hail.
    * @returns {{type: string, blocks: {from: number, to: number, coverage: string|null}[]}[]}
    *   from and to are the index of a block's first hour and of the hour after its last.
    */
