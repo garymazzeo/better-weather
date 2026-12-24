@@ -7,7 +7,8 @@
 
   /**
    * One entry per visible chart, in page order: {scroller, chart, marker, series: [{value,
-   * ring, ...}], strip}. The liquid total row has only a scroller and a strip.
+   * ring, ...}], strips}. The liquid total row has only a scroller and a strip, and the
+   * hazards have a marker too, with a strip for each hazard.
    */
   var chartViews = [];
   /** The selected hour, an index into chartHours, shared by every chart and legend. */
@@ -214,7 +215,9 @@
   function destroyGridCharts() {
     for (var i = 0; i < chartViews.length; i++) {
       if (chartViews[i].chart) chartViews[i].chart.destroy();
-      if (chartViews[i].strip) chartViews[i].strip.el.remove();
+      chartViews[i].strips.forEach(function (strip) {
+        strip.el.remove();
+      });
       for (var j = 0; j < chartViews[i].series.length; j++) {
         chartViews[i].series[j].ring.remove();
       }
@@ -296,12 +299,12 @@
             "translate(" + x + "px, " + entry.scale.getPixelForValue(v) + "px)";
         }
       }
-      if (view.strip) selectBlock(view.strip);
+      view.strips.forEach(selectBlock);
     }
     if (keepInView) scrollToHour(x);
   }
 
-  /** Highlight the block that has the selected hour, and give its total in the legend. */
+  /** Highlight the block that has the selected hour, and describe it in the legend. */
   function selectBlock(strip) {
     var selected = null;
     strip.blocks.forEach(function (block, i) {
@@ -309,12 +312,7 @@
       if (isSelected) selected = block;
       if (strip.boxes[i]) strip.boxes[i].classList.toggle("block-strip__box--selected", isSelected);
     });
-    var total =
-      selected && selected.inches > 0
-        ? BetterWeatherLabels.formatTotal(strip.row, selected, chartTimeZone)
-        : "";
-    if (strip.row !== "liquid") strip.value.textContent = total && "· " + total;
-    else strip.value.textContent = total || (selected ? "None" : "–");
+    strip.value.textContent = strip.legendText(selected);
   }
 
   function scrollToHour(x) {
@@ -529,17 +527,68 @@
   }
 
   /**
-   * One box per block with a total, over the hours it covers.
+   * What a strip of totals says.
    * @param {string} row - precipitation type, or "liquid"
-   * @param {HTMLElement} value - legend element for the selected block's total
    */
-  function addBlockStrip(plot, row, blocks, value) {
+  function totalsText(row) {
+    function total(block) {
+      return BetterWeatherLabels.formatTotal(row, block, chartTimeZone);
+    }
+    return {
+      name: "Totals",
+      hasBox: function (block) {
+        return block.inches > 0;
+      },
+      box: function (block, fits) {
+        return BetterWeatherLabels.formatBlockLabel(row, block.inches, fits);
+      },
+      spoken: function (block) {
+        return total(block) + ", from " + hourFormatter.format(new Date(block.startMs));
+      },
+      legend: function (block) {
+        var text = block && block.inches > 0 ? total(block) : "";
+        if (row !== "liquid") return text && "· " + text;
+        return text || (block ? "None" : "–");
+      },
+    };
+  }
+
+  /** What a hazard's strip says. */
+  function hazardText(type, hourStarts) {
+    var name = BetterWeatherLabels.formatHazard(type);
+    return {
+      name: name,
+      hasBox: function () {
+        return true;
+      },
+      box: function (block, fits) {
+        return BetterWeatherLabels.formatHazardBlock(type, block, fits);
+      },
+      spoken: function (block) {
+        /* The end of the last hour, which can be the end of the timeline */
+        var endMs = hourStarts[block.to - 1] + 3600000;
+        return (
+          (BetterWeatherLabels.formatHazardCoverage(block) || name) + ", " +
+          hourFormatter.format(new Date(hourStarts[block.from])) + " to " +
+          hourFormatter.format(new Date(endMs))
+        );
+      },
+      legend: BetterWeatherLabels.formatHazardCoverage,
+    };
+  }
+
+  /**
+   * One box per block, over the hours it covers.
+   * @param {object} text - from totalsText or hazardText
+   * @param {HTMLElement} value - legend element for the selected block
+   */
+  function addBlockStrip(plot, blocks, value, text) {
     var ul = document.createElement("ul");
     ul.className = "block-strip";
-    ul.setAttribute("aria-label", "Totals");
+    ul.setAttribute("aria-label", text.name);
     plot.appendChild(ul);
     var boxes = blocks.map(function (block) {
-      if (!(block.inches > 0)) return null;
+      if (!text.hasBox(block)) return null;
       var box = document.createElement("li");
       box.className = "block-strip__box";
       /* Less a pixel at each side, for a gap between neighbors */
@@ -550,20 +599,17 @@
       label.setAttribute("aria-hidden", "true");
       box.appendChild(label);
       ul.appendChild(box);
-      label.textContent = BetterWeatherLabels.formatBlockLabel(row, block.inches, function (text) {
-        label.textContent = text;
+      label.textContent = text.box(block, function (candidate) {
+        label.textContent = candidate;
         return label.offsetWidth <= box.clientWidth;
       });
       var spoken = document.createElement("span");
       spoken.className = "sr-only";
-      spoken.textContent =
-        BetterWeatherLabels.formatTotal(row, block, chartTimeZone) +
-        ", from " +
-        hourFormatter.format(new Date(block.startMs));
+      spoken.textContent = text.spoken(block);
       box.appendChild(spoken);
       return box;
     });
-    return { el: ul, row: row, blocks: blocks, boxes: boxes, value: value };
+    return { el: ul, blocks: blocks, boxes: boxes, value: value, legendText: text.legend };
   }
 
   function fillAxis(el, scale) {
@@ -778,6 +824,7 @@
         scroller: plot.parentNode,
         marker: marker,
         syncedLeft: null,
+        strips: [],
         series: datasets.map(function (dataset) {
           var ring = document.createElement("div");
           ring.className = "chart-ring";
@@ -794,8 +841,9 @@
         var total = document.createElement("b");
         total.className = "stacked-charts__legend-value stacked-charts__legend-value--total";
         view.series[0].value.after(" ", total);
-        view.strip = addBlockStrip(plot, key, blocks, total);
-        view.strip.el.style.top = chart.chartArea.bottom + 5 + "px";
+        var strip = addBlockStrip(plot, blocks, total, totalsText(key));
+        strip.el.style.top = chart.chartArea.bottom + 5 + "px";
+        view.strips.push(strip);
       }
       chartViews.push(view);
     }
@@ -815,7 +863,48 @@
         scroller: plot.parentNode,
         syncedLeft: null,
         series: [],
-        strip: addBlockStrip(plot, "liquid", blocks, value),
+        strips: [addBlockStrip(plot, blocks, value, totalsText("liquid"))],
+      });
+    }
+
+    /** One line per hazard, all in one scroller, with the hours below them. */
+    function addHazards(rows) {
+      var lines = $("hazard-lines");
+      lines.innerHTML = "";
+      var strips = rows.map(function (row) {
+        var line = document.createElement("div");
+        line.className = "hazard-line";
+        var name = document.createElement("p");
+        name.className = "hazard-line__name";
+        name.textContent = BetterWeatherLabels.formatHazard(row.type) + " ";
+        var value = document.createElement("b");
+        value.className = "stacked-charts__legend-value";
+        name.appendChild(value);
+        line.appendChild(name);
+        lines.appendChild(line);
+        return addBlockStrip(line, row.blocks, value, hazardText(row.type, hourStarts));
+      });
+
+      var hours = $("hazard-hours");
+      hours.innerHTML = "";
+      hourLabels.forEach(function (text, i) {
+        if (!text) return;
+        var label = document.createElement("span");
+        label.textContent = text;
+        label.style.left = (i + 0.5) * PX_PER_CHART_HOUR + "px";
+        /* As on the charts: centered, except that the ends stay inside the timeline */
+        var shift = i === 0 ? 0 : i === n - 1 ? -100 : -50;
+        label.style.transform = "translateX(" + shift + "%)";
+        hours.appendChild(label);
+      });
+
+      var plot = lines.parentNode;
+      chartViews.push({
+        scroller: plot.parentNode,
+        marker: plot.querySelector(".chart-marker"),
+        syncedLeft: null,
+        series: [],
+        strips: strips,
       });
     }
 
@@ -838,6 +927,7 @@
       hasNumericSeries(timeline.skyCover) ||
       hasThunder;
     var types = BetterWeatherGrid.precipitationTypes(wx);
+    var hazards = BetterWeatherGrid.hazardRows(wx);
 
     setWrapVisible("wrap-panel-a", showA);
     setWrapVisible("wrap-panel-b", showB);
@@ -847,14 +937,22 @@
       "aria-label",
       "Humidity, precipitation chance" + (hasThunder ? ", sky and thunder" : " and sky") + " chart"
     );
-    setWrapVisible("wrap-precipitation", timeline.hasWeather || !!totals.liquid);
-    setWrapVisible("precipitation-none", !types.length && !totals.liquid);
+    var hasPrecipitationRows = types.length > 0 || !!totals.liquid;
+    /* Hail is listed with the hazards, but a forecast with hail isn't dry */
+    var hasHail = hazards.some(function (row) {
+      return row.type === "hail";
+    });
+    var isDry = timeline.hasWeather && !hasPrecipitationRows && !hasHail;
+    setWrapVisible("wrap-precipitation", hasPrecipitationRows || isDry);
+    setWrapVisible("precipitation-none", isDry);
     setWrapVisible("wrap-panel-liquid", !!totals.liquid);
     Object.keys(PRECIPITATION_ROWS).forEach(function (type) {
       setWrapVisible("wrap-panel-" + type, types.indexOf(type) >= 0);
     });
 
-    if (!showA && !showB && !showC && !types.length && !totals.liquid) {
+    setWrapVisible("wrap-hazards", hazards.length > 0);
+
+    if (!showA && !showB && !showC && !types.length && !totals.liquid && !hazards.length) {
       showStatus("Grid forecast has no plottable data.", "error");
       return false;
     }
@@ -939,6 +1037,7 @@
       );
     });
     if (totals.liquid) addLiquidRow(totals.liquid);
+    if (hazards.length) addHazards(hazards);
 
     chartHours = hourStarts;
     $("hour-slider").max = String(n - 1);

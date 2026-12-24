@@ -107,6 +107,27 @@
     return fits(number) ? number : "";
   }
 
+  /** An NWS name as text: "blowing_snow" is "Blowing snow". */
+  function nwsName(name) {
+    return name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " ");
+  }
+
+  /**
+   * Legend text for a hazard whose name is beside it. For hazards, NWS coverage is mostly
+   * about how much of the area is affected, so it isn't given as a likelihood.
+   * @param {object|null} block - null if the hazard isn't forecast
+   */
+  function formatHazardCoverage(block) {
+    if (!block) return "None";
+    return block.coverage ? nwsName(block.coverage) : "";
+  }
+
+  /** Text inside a hazard's box, or "" if there isn't room. */
+  function formatHazardBlock(type, block, fits) {
+    var text = formatHazardCoverage(block) || nwsName(type);
+    return fits(text) ? text : "";
+  }
+
   /* Text box around a baseline, for 12px labels */
   var ASCENT = 10;
   var DESCENT = 2;
@@ -169,6 +190,9 @@
     formatHour: formatHour,
     formatTotal: formatTotal,
     formatBlockLabel: formatBlockLabel,
+    formatHazard: nwsName,
+    formatHazardCoverage: formatHazardCoverage,
+    formatHazardBlock: formatHazardBlock,
     placeLabels: placeLabels,
   };
 })(typeof window !== "undefined" ? window : this);

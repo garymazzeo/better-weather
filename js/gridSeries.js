@@ -71,6 +71,21 @@
     thunderstorms: "thunder",
   };
 
+  /** NWS weather types that affect visibility or travel, in the order of the page's lines. */
+  var HAZARD_TYPES = [
+    "blowing_snow",
+    "blowing_dust",
+    "blowing_sand",
+    "fog",
+    "freezing_fog",
+    "ice_fog",
+    "freezing_spray",
+    "haze",
+    "smoke",
+    "volcanic_ash",
+    "hail",
+  ];
+
   /** NWS coverage as a level: 1 slight chance, 2 chance, 3 likely, 4 definite. */
   var COVERAGE_LEVELS = {
     slight_chance: 1,
@@ -97,12 +112,25 @@
   /**
    * An hour's level for each type, where 0 is not forecast. The details have the NWS
    * coverage for the types where it says more than the level, such as {rain: "scattered"}.
+   * The hazards have the NWS coverage for each hazard forecast, or null if it isn't known.
    */
   function emptyWeather() {
-    return { rain: 0, thunder: 0, snow: 0, freezingRain: 0, sleet: 0, details: {} };
+    return { rain: 0, thunder: 0, snow: 0, freezingRain: 0, sleet: 0, details: {}, hazards: {} };
+  }
+
+  /**
+   * A line has room for one coverage, so a hazard listed twice in an hour keeps the one
+   * with the higher level, or the first one if they are equal.
+   */
+  function addHazard(hour, entry) {
+    var type = entry.weather;
+    var level = COVERAGE_LEVELS[entry.coverage] || 0;
+    if (type in hour.hazards && level <= (COVERAGE_LEVELS[hour.hazards[type]] || 0)) return;
+    hour.hazards[type] = level ? entry.coverage : null;
   }
 
   function addWeatherEntry(hour, entry) {
+    if (entry && HAZARD_TYPES.indexOf(entry.weather) >= 0) addHazard(hour, entry);
     var type = entry && SHOWN_AS[entry.weather];
     if (!type) return;
     var coverage = entry.coverage;
@@ -462,11 +490,34 @@
     return rows;
   }
 
+  /**
+   * A row for each hazard forecast in at least one hour of a timeline's weather. Its blocks
+   * are runs of hours with the same coverage.
+   * @returns {{type: string, blocks: {from: number, to: number, coverage: string|null}[]}[]}
+   *   from and to are the index of a block's first hour and of the hour after its last.
+   */
+  function hazardRows(weather) {
+    return HAZARD_TYPES.map(function (type) {
+      var blocks = [];
+      weather.forEach(function (hour, i) {
+        if (!(type in hour.hazards)) return;
+        var coverage = hour.hazards[type];
+        var last = blocks[blocks.length - 1];
+        if (last && last.to === i && last.coverage === coverage) last.to = i + 1;
+        else blocks.push({ from: i, to: i + 1, coverage: coverage });
+      });
+      return { type: type, blocks: blocks };
+    }).filter(function (row) {
+      return row.blocks.length > 0;
+    });
+  }
+
   global.BetterWeatherGrid = {
     parseValidTimeInterval: parseValidTimeInterval,
     buildHourlyTimeline: buildHourlyTimeline,
     thunderLine: thunderLine,
     precipitationTypes: precipitationTypes,
     precipitationTotals: precipitationTotals,
+    hazardRows: hazardRows,
   };
 })(typeof window !== "undefined" ? window : this);

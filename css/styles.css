@@ -678,6 +678,11 @@ body {
   --strip-room: 22px;
 }
 
+/* As tall as its lines */
+.stacked-charts__panel--hazards {
+  --plot-height: auto;
+}
+
 /* Room for the level names; "Slight chance" takes two lines on a phone */
 .stacked-charts--named-levels {
   --axis-width: 58px;
@@ -903,6 +908,46 @@ body {
 
 .block-strip__label {
   flex-shrink: 0;
+}
+
+.stacked-charts__panel--hazards .chart-marker {
+  top: 0;
+  bottom: 1.5rem;
+}
+
+.hazard-line {
+  padding-bottom: 0.5rem;
+}
+
+/* Stays in view while its boxes scroll. Covers the marker, to keep the text clear. */
+.hazard-line__name {
+  position: sticky;
+  left: 0;
+  width: max-content;
+  margin: 0;
+  padding: 0 0.5rem 0.25rem 0;
+  background: var(--card);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.hazard-line .block-strip {
+  position: relative;
+  top: 0;
+  height: 22px;
+}
+
+.hazard-hours {
+  position: relative;
+  height: 1.5rem;
+  font: 12px/1.5rem system-ui, "Outfit", sans-serif;
+  color: var(--text-muted);
+}
+
+.hazard-hours span {
+  position: absolute;
+  white-space: nowrap;
 }
 
 .period-strip {

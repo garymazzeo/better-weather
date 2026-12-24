@@ -383,6 +383,31 @@
                 </div>
               </div>
             </div>
+            <div
+              class="stacked-charts__panel stacked-charts__panel--hazards"
+              id="wrap-hazards"
+              hidden
+            >
+              <div class="stacked-charts__head">
+                <p class="stacked-charts__label">Hazards to visibility and travel</p>
+              </div>
+              <div class="stacked-charts__row">
+                <div class="chart-axis" aria-hidden="true"></div>
+                <div
+                  class="chart-scroll"
+                  tabindex="0"
+                  role="group"
+                  aria-label="Hazards by hour"
+                  aria-describedby="chart-scroll-hint"
+                >
+                  <div class="chart-plot">
+                    <div class="chart-marker"></div>
+                    <div id="hazard-lines"></div>
+                    <div class="hazard-hours" id="hazard-hours" aria-hidden="true"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
