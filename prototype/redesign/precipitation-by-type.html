@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Precipitation by type: mockup</title>
+<style>
+:root{color-scheme:light dark;--surface-2:#fff;--bg-neutral:#e8edf3;--border:#ccd6e1;--border-strong:#8fa0b2;--text-primary:#14212e;--text-secondary:#4b5c6e;--page:#f2f5fa}
+@media (prefers-color-scheme:dark){:root{--surface-2:#1a232d;--bg-neutral:#2a3745;--border:#304050;--border-strong:#61758a;--text-primary:#edf2f7;--text-secondary:#a9b7c6;--page:#10171e}}
+body{margin:0 auto;max-width:720px;padding:16px;background:var(--page);color:var(--text-primary);font-family:system-ui,sans-serif}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+svg{display:block}
+.ts{font-size:12px;fill:var(--text-secondary)}
+button{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--border-strong);border-radius:8px;background:transparent;color:inherit}
+button[aria-pressed=true]{background:var(--bg-neutral);font-weight:500}
+</style>
+</head>
+<body>
+<h2 class="sr-only">Mockup of a precipitation chart with one row for each forecast type, showing hourly likelihood bars with block totals beneath, and a liquid total row at the bottom.</h2>
+<div style="padding:1rem 0">
+<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+<button id="b0" aria-pressed="true">Spokane: snow, then rain</button>
+<button id="b1" aria-pressed="false">Made-up ice storm</button>
+</div>
+<div style="background:var(--surface-2);border:0.5px solid var(--border);border-radius:12px;padding:1rem 1.25rem">
+<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+<label for="hr" id="when" style="font-size:15px;font-weight:500;min-width:96px"></label>
+<input type="range" id="hr" min="0" max="35" step="1" value="7" style="flex:1">
+</div>
+<p style="font-size:13px;font-weight:500;color:var(--text-secondary);margin:0 0 4px">Precipitation</p>
+<div id="rows"></div>
+</div>
+</div>
+<script>
+const mode=document.documentElement.dataset.mode;
+const dark=mode?mode==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+const C=dark?{Snow:'#7dd3fc',Rain:'#4ade80','Freezing rain':'#d8b4fe',Sleet:'#fb923c'}:{Snow:'#0369a1',Rain:'#13703a','Freezing rain':'#7e22ce',Sleet:'#b43c0a'};
+const W=['None','Slight chance','Chance','Likely','Definite'];
+const sets=[
+{days:['Thu','Fri'],types:[
+{n:'Snow',l:[[0,8,4],[8,24,1],[24,36,2]],t:[[0,6,0.8],[6,12,0.2]],u:'in of snow'},
+{n:'Rain',l:[[6,8,1],[8,18,4],[18,21,1],[30,36,2]]}],
+liq:[[0,6,0.12],[6,12,0.15],[12,18,0.08],[18,24,0.01],[24,30,0.02],[30,36,0.01]]},
+{days:['Day 1','Day 2'],types:[
+{n:'Sleet',l:[[0,4,2],[4,8,3]]},
+{n:'Freezing rain',l:[[6,14,3],[14,20,4],[20,22,1]],t:[[6,12,0.05],[12,18,0.15],[18,24,0.02]],u:'in of ice'},
+{n:'Rain',l:[[20,24,2],[24,36,3]]}],
+liq:[[0,6,0.08],[6,12,0.2],[12,18,0.35],[18,24,0.15],[24,30,0.2],[30,36,0.1]]}];
+let cur=location.hash==='#ice'?1:0;
+const S=16.2,X=h=>88+h*S;
+const clock=h=>{const k=(4+h)%24;return (k%12||12)+(k<12?' AM':' PM')};
+const at=(list,h)=>(list||[]).find(r=>h>=r[0]&&h<r[1]);
+const span=r=>clock(r[0])+'–'+clock(r[1]);
+function strip(list,y,h){return list.map(r=>{
+const on=h>=r[0]&&h<r[1];
+return `<rect x="${X(r[0])+1}" y="${y}" width="${(r[1]-r[0])*S-2}" height="20" rx="3" fill="var(--bg-neutral)" stroke="${on?'var(--text-primary)':'var(--border)'}" stroke-width="1"/><text class="ts" x="${X((r[0]+r[1])/2)}" y="${y+14}" text-anchor="middle">${r[2]} in</text>`}).join('')}
+function axis(y){return [2,8,14,20,26,32].map(h=>`<text class="ts" x="${X(h)}" y="${y}" text-anchor="middle">${clock(h)}</text>`).join('')}
+function draw(){
+const h=+document.getElementById('hr').value,d=sets[cur];
+document.getElementById('when').textContent=d.days[h>=20?1:0]+', '+clock(h);
+let out='';
+const head=(color,name,val)=>`<p style="font-size:13px;margin:12px 0 2px;color:var(--text-secondary)"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${color};margin-right:6px"></span>${name} <span style="font-weight:500;color:var(--text-primary)">${val}</span></p>`;
+d.types.forEach(t=>{
+const lv=at(t.l,h),tot=at(t.t,h);
+out+=head(C[t.n],t.n,W[lv?lv[2]:0]+(tot?` · ${tot[2]} ${t.u}, ${span(tot)}`:''));
+let s='';
+for(let i=1;i<5;i++){const y=76-i*16;s+=`<line x1="88" x2="671" y1="${y}" y2="${y}" stroke="var(--border)"/><text class="ts" x="82" y="${y+4}" text-anchor="end">${W[i]}</text>`}
+s+=`<line x1="88" x2="671" y1="76" y2="76" stroke="var(--border-strong)"/>`;
+t.l.forEach(r=>{for(let i=r[0];i<r[1];i++)s+=`<rect x="${X(i)+2}" y="${76-r[2]*16}" width="${S-4}" height="${r[2]*16}" fill="${C[t.n]}"/>`});
+s+=`<line x1="${X(h+0.5)}" x2="${X(h+0.5)}" y1="6" y2="76" stroke="var(--text-primary)" stroke-width="1.5"/>`;
+if(t.t)s+=strip(t.t,81,h);
+const H=t.t?118:93;
+out+=`<svg viewBox="0 0 680 ${H}" width="100%" role="img" aria-label="${t.n} likelihood by hour${t.t?', with totals: '+t.t.map(r=>r[2]+' '+t.u+' '+span(r)).join(', '):''}">${s}${axis(H-3)}</svg>`;
+});
+const q=at(d.liq,h);
+out+=head('var(--text-secondary)','Liquid total, with snow and ice melted',q?`${q[2]} in, ${span(q)}`:'None');
+out+=`<svg viewBox="0 0 680 24" width="100%" role="img" aria-label="Liquid totals: ${d.liq.map(r=>r[2]+' in '+span(r)).join(', ')}">${strip(d.liq,2,h)}</svg>`;
+document.getElementById('rows').innerHTML=out;
+}
+[0,1].forEach(i=>document.getElementById('b'+i).addEventListener('click',()=>{cur=i;[0,1].forEach(j=>document.getElementById('b'+j).setAttribute('aria-pressed',String(i===j)));draw()}));
+document.getElementById('hr').addEventListener('input',draw);
+document.getElementById('b'+cur).setAttribute('aria-pressed','true');document.getElementById('b'+(1-cur)).setAttribute('aria-pressed','false');
+draw();
+</script>
+</body>
+</html>

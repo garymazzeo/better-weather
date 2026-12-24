@@ -44,3 +44,14 @@ All in `Main.dc.html`. For chart behavior, prefer `chart-comparison.html`:
 - The missing pieces: thunder and wintry precipitation charts, wind barbs and date labels must stay in the app.
 
 The controls in the `.dc.html` mockup were not tested in a browser, so check their behavior against the issues.
+
+## Precipitation by type: `precipitation-by-type.html`
+
+One row per forecast precipitation type, with hourly likelihood bars and block totals. Open the file in a browser. Add `#ice` to the address to start on the ice storm.
+
+![Snow, then rain in Spokane](precipitation-snow-rain.png)
+
+- The Spokane example is a real NWS forecast from 2026-12-23. **The ice storm is made up.**
+- The bars are hand-drawn SVG. The app is staying on Chart.js, so follow the layout and wording, not the drawing code.
+- It squeezes 36 hours into the page width. The app's charts scroll sideways instead.
+- The layout was checked in a desktop browser in light mode. Phones, dark mode and touch were not.
