@@ -1070,8 +1070,8 @@ body {
   border-top-color: var(--border);
 }
 
-.records-loading .period-card__record::after,
-.records-loading .records-source::after {
+.records-loading .period-card__record:empty::after,
+.records-loading .records-source:empty::after {
   content: "";
   display: block;
   width: 9.5rem;
@@ -1085,12 +1085,11 @@ body {
   animation: chart-skeleton-shimmer 1.4s linear infinite;
 }
 
-.records-loading .records-source::after {
+.records-loading .records-source:empty::after {
   width: 16rem;
 }
 
-.records-fade-in .period-card__record:not(:empty),
-.records-fade-in .records-source {
+.records-fade-in {
   animation: records-fade-in 0.4s ease-out;
 }
 
