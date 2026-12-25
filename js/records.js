@@ -1,7 +1,8 @@
 /**
  * Record highs and lows from ACIS, the regional climate centers' database
  * (https://www.rcc-acis.org/docs_webservices.html).
- * No page access: the caller passes in the function that makes requests.
+ * No page access: the caller passes in the function that makes requests, and the
+ * storage that keeps the last location's records for the next visit.
  */
 (function (global) {
   "use strict";
@@ -20,6 +21,16 @@
   var MAX_TRIES = 3;
   /** Degrees from the record that count as near it. */
   var NEAR_DEGREES = 3;
+
+  /**
+   * Saved for one location, the last one viewed: {lat, lon, searchedOn, station,
+   * byDate}. The position is from the station search, so short moves can't add up.
+   */
+  var STORAGE_KEY = "better-weather-records";
+  /** A location this close to the saved one, in miles, counts as the same. */
+  var SAME_PLACE_MILES = 1;
+  /** Days before searching for a station again. */
+  var MAX_STATION_DAYS = 30;
 
   var DAY_MS = 86400000;
   /* Values above -100 degrees, which is all but the missing ones */
@@ -154,8 +165,21 @@
     return records;
   }
 
-  /** {highs, lows} for a station, or null if it lacks a record for any of the dates. */
-  function stationRecords(request, station, dates) {
+  /** The periods' dates in order, each listed once. */
+  function periodDates(periods) {
+    return periods
+      .map(periodDate)
+      .filter(function (date, i, all) {
+        return date && all.indexOf(date) === i;
+      })
+      .sort();
+  }
+
+  /**
+   * A station's records as {"2026-12-23": {high, low}}, or null if it lacks one for
+   * any of the dates.
+   */
+  function stationRecords(request, station, dates, today) {
     var first = dates[0].slice(5);
     var last = dates[dates.length - 1].slice(5);
     function element(name, reduce) {
@@ -171,39 +195,39 @@
     return request("StnData", {
       sid: station.sids[0],
       sdate: "por",
-      edate: dayBefore(dates[0]),
+      edate: dayBefore(today),
       meta: ["name"],
       elems: [element("maxt", "max"), element("mint", "min")],
     }).then(function (data) {
       if (!data || !data.smry) return null;
       var highs = parseRecords(data.smry[0]);
       var lows = parseRecords(data.smry[1]);
-      var complete = dates.every(function (date) {
-        return highs[date.slice(5)] && lows[date.slice(5)];
+      var records = {};
+      var isComplete = dates.every(function (date) {
+        var day = date.slice(5);
+        records[date] = { high: highs[day], low: lows[day] };
+        return highs[day] && lows[day];
       });
-      return complete ? { station: station, highs: highs, lows: lows } : null;
+      return isComplete ? records : null;
     });
   }
 
   function firstWithRecords(request, stations, dates) {
     return stations.slice(0, MAX_TRIES).reduce(function (previous, station) {
       return previous.then(function (found) {
-        return found || stationRecords(request, station, dates);
+        if (found) return found;
+        return stationRecords(request, station, dates, dates[0]).then(function (records) {
+          return records && { station: station, byDate: records };
+        });
       });
     }, Promise.resolve(null));
   }
 
   /**
-   * Records for the periods' dates, from the nearest long-running station if one is
-   * close, or else from the nearest official NWS climate site.
-   * @param {function(string, object): Promise} request - calls an ACIS method
-   * @param {object} place - {lat, lon, feet}, where feet can be null
-   * @param {object[]} periods - from the NWS forecast
-   * @returns {Promise<object|null>} {station, highs, lows}
+   * Records from the nearest long-running station if one is close, or else from the
+   * nearest official NWS climate site.
    */
-  function load(request, place, periods) {
-    var dates = periods.map(periodDate).filter(Boolean).sort();
-    if (!dates.length) return Promise.resolve(null);
+  function searchForRecords(request, place, dates) {
     var today = dates[0];
     return stationsAround(request, place, NEARBY_DEGREES, {
       meta: ["name", "sids", "ll", "elev", "valid_daterange"],
@@ -219,13 +243,127 @@
       });
   }
 
+  /**
+   * The records saved for this place, or null. They can lack some of the periods'
+   * dates. Deletes dates that have passed, and records for any other place.
+   */
+  function loadSaved(place, periods, storage) {
+    var today = periodDates(periods)[0];
+    if (!today) return null;
+    try {
+      var saved = JSON.parse(storage.getItem(STORAGE_KEY));
+      if (!saved) return null;
+      if (!(milesBetween(saved.lat, saved.lon, place.lat, place.lon) <= SAME_PLACE_MILES)) {
+        storage.removeItem(STORAGE_KEY);
+        return null;
+      }
+      /* Throws if the station is unreadable, here where it is caught */
+      describeSource(saved);
+      var dates = Object.keys(saved.byDate);
+      var current = dates.filter(function (date) {
+        return date >= today;
+      });
+      if (current.length < dates.length) {
+        saved.byDate = pick(saved.byDate, current);
+        save(saved, storage);
+      }
+      return saved;
+    } catch (e) {
+      /* Blocked or unreadable */
+      return null;
+    }
+  }
+
+  function pick(object, keys) {
+    var picked = {};
+    keys.forEach(function (key) {
+      picked[key] = object[key];
+    });
+    return picked;
+  }
+
+  function save(records, storage) {
+    try {
+      storage.setItem(STORAGE_KEY, JSON.stringify(records));
+    } catch (e) {
+      /* Blocked or full */
+    }
+  }
+
+  /** Counts calls to load, so that a slow one can't replace a newer one's records. */
+  var loads = 0;
+
+  /**
+   * Records for the periods' dates. Requests only the dates that aren't saved, unless
+   * it's time to search for a station again.
+   * @param {function(string, object): Promise} request - calls an ACIS method
+   * @param {object} place - {lat, lon, feet}, where feet can be null
+   * @param {object[]} periods - from the NWS forecast
+   * @param {Storage|null} storage - localStorage, or null if it is blocked
+   * @returns {Promise<object|null>} {station, byDate}, for describe and describeSource
+   */
+  function load(request, place, periods, storage) {
+    var dates = periodDates(periods);
+    if (!dates.length) return Promise.resolve(null);
+    var today = dates[0];
+    var saved = loadSaved(place, periods, storage);
+    var thisLoad = ++loads;
+
+    function keep(records) {
+      if (thisLoad === loads) save(records, storage);
+      return records;
+    }
+
+    function search() {
+      return searchForRecords(request, place, dates).then(function (found) {
+        return (
+          found &&
+          keep(Object.assign({ lat: place.lat, lon: place.lon, searchedOn: today }, found))
+        );
+      });
+    }
+
+    /** The saved records and any missing dates, or null if the station lacks one. */
+    function addMissing() {
+      var missing = dates.filter(function (date) {
+        return !saved.byDate[date];
+      });
+      if (!missing.length) return Promise.resolve(saved);
+      return stationRecords(request, saved.station, missing, today).then(function (records) {
+        var byDate = Object.assign({}, saved.byDate, records);
+        return records && keep(Object.assign({}, saved, { byDate: byDate }));
+      });
+    }
+
+    if (!saved) return search();
+    var stationDays = (Date.parse(today) - Date.parse(saved.searchedOn)) / DAY_MS;
+    var loaded;
+    if (stationDays < MAX_STATION_DAYS) {
+      loaded = addMissing().then(function (records) {
+        return records || search();
+      });
+    } else {
+      /* The saved station still works if the search doesn't */
+      loaded = search()
+        .catch(function () {
+          return null;
+        })
+        .then(function (records) {
+          return records || addMissing();
+        });
+    }
+    return loaded.then(function (records) {
+      return records || saved;
+    });
+  }
+
   /** Card text for a period, such as {text: "Record high 61° (2015)", near: false}. */
   function describe(period, records) {
     if (typeof period.temperature !== "number" || (period.temperatureUnit || "F") !== "F") {
       return null;
     }
     var kind = period.isDaytime ? "high" : "low";
-    var record = (period.isDaytime ? records.highs : records.lows)[periodDate(period).slice(5)];
+    var record = (records.byDate[periodDate(period)] || {})[kind];
     if (!record) return null;
     /* Degrees left before the forecast reaches the record */
     var margin = (record.value - period.temperature) * (period.isDaytime ? 1 : -1);
@@ -258,6 +396,7 @@
 
   global.BetterWeatherRecords = {
     load: load,
+    loadSaved: loadSaved,
     describe: describe,
     describeSource: describeSource,
   };

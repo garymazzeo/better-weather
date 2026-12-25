@@ -1205,6 +1205,15 @@
     });
   }
 
+  /** localStorage, or null if the browser blocks it. */
+  function recordsStorage() {
+    try {
+      return localStorage;
+    } catch (e) {
+      return null;
+    }
+  }
+
   /** The last records request, reused while the place and dates stay the same. */
   var recordsKey = "";
   var recordsPromise = null;
@@ -1219,28 +1228,40 @@
     var hasMeters = elevation && typeof elevation.value === "number";
     var place = { lat: lat, lon: lon, feet: hasMeters ? elevation.value * 3.28084 : null };
 
-    var key = [lat, lon, periods.length && periods[0].startTime.slice(0, 10)].join();
+    /* The last period's date changes once a day, when the forecast adds a new date */
+    var last = periods[periods.length - 1];
+    var key = [lat, lon, last && last.endTime.slice(0, 10)].join();
     var isNew = key !== recordsKey;
     /* A refresh reuses records that have loaded, so it has nothing to animate */
     var isWaiting = isNew || section.classList.contains("records-loading");
-    section.classList.toggle("records-fade-in", isWaiting);
+
+    function show(records, isFadingIn) {
+      function setText(el, text) {
+        if (el.textContent === text) return;
+        el.textContent = text;
+        el.classList.toggle("records-fade-in", isFadingIn);
+      }
+      periods.forEach(function (period, i) {
+        var record = BetterWeatherRecords.describe(period, records);
+        setText(lines[i], record ? record.text : "");
+        lines[i].classList.toggle("period-card__record--near", !!record && record.near);
+      });
+      setText(source, BetterWeatherRecords.describeSource(records));
+    }
+
+    if (isNew) source.textContent = "";
+    var storage = recordsStorage();
+    var saved = BetterWeatherRecords.loadSaved(place, periods, storage);
+    if (saved) show(saved, false);
     if (isNew) {
       section.classList.add("records-loading");
-      source.textContent = "";
       recordsKey = key;
-      recordsPromise = BetterWeatherRecords.load(acisRequest, place, periods);
+      recordsPromise = BetterWeatherRecords.load(acisRequest, place, periods, storage);
     }
     var promise = recordsPromise;
     promise
       .then(function (records) {
-        if (key !== recordsKey || !records) return;
-        periods.forEach(function (period, i) {
-          var record = BetterWeatherRecords.describe(period, records);
-          if (!record) return;
-          lines[i].textContent = record.text;
-          lines[i].classList.toggle("period-card__record--near", record.near);
-        });
-        source.textContent = BetterWeatherRecords.describeSource(records);
+        if (key === recordsKey && records) show(records, isWaiting);
       })
       .catch(function (err) {
         console.warn(err);

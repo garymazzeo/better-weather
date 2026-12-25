@@ -9,7 +9,7 @@ const vm = require("node:vm");
 const window = {};
 const source = fs.readFileSync(path.join(__dirname, "..", "js", "records.js"), "utf8");
 vm.runInNewContext(source, { window });
-const { load, describe, describeSource } = window.BetterWeatherRecords;
+const { load, loadSaved, describe, describeSource } = window.BetterWeatherRecords;
 
 const place = { lat: 42.28, lon: -83.74, feet: 850 };
 const day = { isDaytime: true, startTime: "2026-12-23T06:00:00-05:00", temperature: 58 };
@@ -117,4 +117,212 @@ test("a day shows the record high, and a night the low of the date it ends", asy
   assert.deepEqual(text(night, -11), ["Below record low -10° (1983)", true]);
   assert.equal(describe({ ...day, temperature: null }, records), null);
   assert.equal(describe({ ...day, startTime: "2027-01-05T06:00:00-05:00" }, records), null);
+});
+
+/** Fake localStorage. */
+function fakeStorage() {
+  const items = new Map();
+  return {
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => void items.set(key, value),
+    removeItem: (key) => void items.delete(key),
+    text: () => [...items.values()].join(),
+  };
+}
+
+test("reloading on the same day shows the saved records without any requests", async () => {
+  const storage = fakeStorage();
+  const { request } = acis({
+    stations: [station("CAMPUS", 42.3, "1881-01-01")],
+    records: { "CAMPUS 2": complete },
+  });
+  await load(request, place, [day, night], storage);
+
+  const saved = loadSaved(place, [day, night], storage);
+  assert.equal(describe(day, saved).text, "Near record high 61° (2015)");
+  assert.equal(describe(night, saved).text, "Record low -10° (1983)");
+  assert.equal(describeSource(saved), "Records from Campus, 1 mile away · since 1881");
+
+  const noRequests = () => assert.fail("made a request");
+  const records = await load(noRequests, place, [day, night], storage);
+  assert.equal(describe(night, records).text, "Record low -10° (1983)");
+});
+
+/* Each station's records are all from one year, which shows where a record came from */
+const span = ["11-30", "12-28", "12-29", "12-30", "12-31", "01-01", "01-02", "01-03", "01-04"];
+const allRecords = (year) => [
+  span.map((date) => row("60", `${year}-${date}`)),
+  span.map((date) => row("-5", `${year}-${date}`)),
+];
+const dayOn = (date) => ({ isDaytime: true, startTime: date + "T06:00:00-05:00", temperature: 30 });
+const forecast = (...dates) => dates.map(dayOn);
+const campus = station("CAMPUS", 42.3, "1881-01-01");
+const airport = station("AIRPORT", 42.35, "1881-01-01");
+const near = { ...place, lat: place.lat + 0.01 };
+const far = { ...place, lat: place.lat + 0.02 };
+
+/** Fake ACIS where each station has all of its records, and requests are noted. */
+function twoStations() {
+  const fake = acis({
+    stations: [campus, airport],
+    records: { "CAMPUS 2": allRecords(1901), "AIRPORT 2": allRecords(1902) },
+  });
+  const methods = [];
+  const request = (method, params) => {
+    methods.push(method);
+    return fake.request(method, params);
+  };
+  return { ...fake, request, methods };
+}
+
+/** The year of each period's record, or null where there is none. */
+const years = (records, periods) =>
+  periods.map((period) => {
+    const text = records && describe(period, records);
+    return text ? text.text.match(/\((\d+)\)/)[1] : null;
+  });
+
+/** Storage with CAMPUS records for the dates, found on the first one. */
+async function visited(...dates) {
+  const storage = fakeStorage();
+  await load(twoStations().request, place, forecast(...dates), storage);
+  return storage;
+}
+
+const failing = async () => {
+  throw new Error("ACIS is down");
+};
+
+test("the next day, requests only the new date, from the saved station, across New Year", async () => {
+  const storage = await visited("2026-12-29", "2026-12-30", "2026-12-31");
+  const periods = forecast("2026-12-30", "2026-12-31", "2027-01-01");
+  assert.deepEqual(years(loadSaved(place, periods, storage), periods), ["1901", "1901", null]);
+
+  const { request, methods, asked } = twoStations();
+  const records = await load(request, place, periods, storage);
+  assert.deepEqual(years(records, periods), ["1901", "1901", "1901"]);
+  assert.deepEqual(methods, ["StnData"]);
+  assert.equal(asked[0].sid, "CAMPUS 2");
+  assert.equal(asked[0].edate, "2026-12-29");
+  assert.deepEqual([...asked[0].elems[0].groupby], ["year", "01-01", "01-01"]);
+
+  assert.deepEqual(years(loadSaved(place, periods, storage), periods), ["1901", "1901", "1901"]);
+});
+
+test("deletes dates that have passed, including last year's", async () => {
+  const storage = await visited("2026-12-30", "2026-12-31", "2027-01-01");
+  loadSaved(place, forecast("2027-01-01"), storage);
+  assert.doesNotMatch(storage.text(), /2026-12-3[01]":/);
+  assert.match(storage.text(), /2027-01-01":/);
+});
+
+test("a location within a mile uses the saved records, and one farther away doesn't", async () => {
+  const periods = forecast("2026-12-30");
+  const storage = await visited("2026-12-30");
+  assert.deepEqual(years(loadSaved(near, periods, storage), periods), ["1901"]);
+  assert.equal(loadSaved(far, periods, storage), null);
+
+  const { request, methods } = twoStations();
+  await load(request, far, periods, storage);
+  assert.deepEqual(methods, ["StnMeta", "StnData"]);
+  assert.deepEqual(years(loadSaved(far, periods, storage), periods), ["1901"]);
+  assert.equal(loadSaved(place, periods, storage), null, "keeps only the last location");
+});
+
+test("short moves don't add up to a mile without a new search", async () => {
+  const storage = await visited("2026-12-30");
+  const { request, methods } = twoStations();
+  await load(request, near, forecast("2026-12-31"), storage);
+  assert.deepEqual(methods, ["StnData"]);
+  assert.equal(loadSaved(far, forecast("2026-12-31"), storage), null);
+});
+
+test("a slow request for the previous location doesn't replace the current one's records", async () => {
+  const storage = fakeStorage();
+  const periods = forecast("2026-12-30");
+  const { request } = twoStations();
+  let respond;
+  const waiting = new Promise((resolve) => (respond = resolve));
+  const previous = load((...args) => waiting.then(() => request(...args)), place, periods, storage);
+  await load(request, far, periods, storage);
+  respond();
+  await previous;
+  assert.deepEqual(years(loadSaved(far, periods, storage), periods), ["1901"]);
+});
+
+test("searches again after 30 days, and replaces all the records if the station changes", async () => {
+  const storage = await visited("2026-11-30", "2026-12-29", "2026-12-30", "2026-12-31");
+  const onlyAirport = acis({ stations: [airport], records: { "AIRPORT 2": allRecords(1902) } });
+
+  const day29 = forecast("2026-12-29", "2026-12-30", "2026-12-31");
+  assert.deepEqual(years(await load(onlyAirport.request, place, day29, storage), day29), ["1901", "1901", "1901"]);
+
+  const day30 = day29.slice(1);
+  assert.deepEqual(years(await load(onlyAirport.request, place, day30, storage), day30), ["1902", "1902"]);
+  assert.deepEqual(years(loadSaved(place, day30, storage), day30), ["1902", "1902"]);
+});
+
+test("keeps adding new dates from the saved station while the 30-day search fails or finds nothing", async () => {
+  const periods = forecast("2026-12-30", "2026-12-31");
+  const { request } = twoStations();
+  const searches = {
+    fails: failing,
+    "finds nothing": async () => ({ meta: [] }),
+  };
+  for (const [name, search] of Object.entries(searches)) {
+    const storage = await visited("2026-11-30", "2026-12-30");
+    const partial = (method, params) => (method === "StnMeta" ? search : request)(method, params);
+    assert.deepEqual(years(await load(partial, place, periods, storage), periods), ["1901", "1901"], name);
+
+    const methods = [];
+    await load((method, params) => (methods.push(method), request(method, params)), place, periods, storage);
+    assert.equal(methods[0], "StnMeta", "searches again on the next visit");
+  }
+});
+
+test("searches again if the saved station has no record for a new date, without mixing stations", async () => {
+  const storage = await visited("2026-12-29", "2026-12-30");
+  const periods = forecast("2026-12-30", "2026-12-31");
+  const gap = allRecords(1901).map((rows) => rows.filter(([[, date]]) => !date.endsWith("12-31")));
+  const { request, names } = acis({
+    stations: [campus, airport],
+    records: { "CAMPUS 2": gap, "AIRPORT 2": allRecords(1902) },
+  });
+  const records = await load(request, place, periods, storage);
+  assert.equal(names().at(-1), "AIRPORT 2");
+  assert.deepEqual(years(records, periods), ["1902", "1902"]);
+  assert.match(describeSource(loadSaved(place, periods, storage)), /^Records from Airport/);
+});
+
+test("keeps the saved records that still apply when a request fails or finds nothing", async () => {
+  const storage = await visited("2026-12-29", "2026-12-30");
+  const periods = forecast("2026-12-30", "2026-12-31");
+  await assert.rejects(load(failing, place, periods, storage), /ACIS is down/);
+  assert.deepEqual(years(loadSaved(place, periods, storage), periods), ["1901", null]);
+
+  const records = await load(acis({}).request, place, periods, storage);
+  assert.deepEqual(years(records, periods), ["1901", null]);
+  assert.deepEqual(years(loadSaved(place, periods, storage), periods), ["1901", null]);
+});
+
+test("loads records when storage is blocked, full or unreadable", async () => {
+  const periods = forecast("2026-12-30");
+  const throws = () => {
+    throw new Error("QuotaExceededError");
+  };
+  const unreadable = (text) => ({ ...fakeStorage(), getItem: () => text });
+  const storages = {
+    blocked: null,
+    full: { ...fakeStorage(), setItem: throws },
+    "always throws": { getItem: throws, setItem: throws, removeItem: throws },
+    "not JSON": unreadable("{oops"),
+    "JSON null": unreadable("null"),
+    "missing fields": unreadable('{"lat":42.28,"lon":-83.74}'),
+    "no station": unreadable('{"lat":42.28,"lon":-83.74,"searchedOn":"2026-12-30","byDate":{}}'),
+  };
+  for (const [name, storage] of Object.entries(storages)) {
+    assert.equal(loadSaved(place, periods, storage), null, name);
+    const records = await load(twoStations().request, place, periods, storage);
+    assert.deepEqual(years(records, periods), ["1901"], name);
+  }
 });
