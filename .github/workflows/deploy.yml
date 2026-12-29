@@ -58,6 +58,7 @@ jobs:
             --exclude='.github' \
             --exclude='*.md' \
             --exclude='/.cursor' \
+            --exclude='/.claude' \
             --exclude='/docs' \
             --exclude='/test' \
             --exclude='/node_modules' \
