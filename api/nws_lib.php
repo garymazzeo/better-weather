@@ -38,6 +38,16 @@ function better_weather_nws_request(string $url): array
     return ['ok' => $status >= 200 && $status < 300, 'status' => $status, 'body' => $body, 'content_type' => $ctype];
 }
 
+/**
+ * Tell browsers not to keep a response, since forecasts go out of date. Apache can
+ * add its own caching time to any response without Expires, so both are needed.
+ */
+function better_weather_no_store(): void
+{
+    header('Cache-Control: no-store');
+    header('Expires: Thu, 01 Jan 1970 00:00:00 GMT');
+}
+
 function better_weather_json_error(int $httpStatus, string $message): void
 {
     http_response_code($httpStatus);

@@ -90,8 +90,8 @@
     }
   }
 
-  function apiFetchJson(url) {
-    return fetch(url).then(function (res) {
+  function apiFetchJson(url, options) {
+    return fetch(url, options).then(function (res) {
       return res.json().then(function (data) {
         if (!res.ok) {
           var err = (data && data.error) || res.statusText || "Request failed";
@@ -102,10 +102,13 @@
     });
   }
 
+  /** For forecasts, which go out of date: never use or keep a copy the browser saved. */
+  var ALWAYS_FRESH = { cache: "no-store" };
+
   function apiPoints(lat, lon) {
     var q =
       "lat=" + encodeURIComponent(String(lat)) + "&lon=" + encodeURIComponent(String(lon));
-    return apiFetchJson(apiUrl("api/points.php?" + q));
+    return apiFetchJson(apiUrl("api/points.php?" + q), ALWAYS_FRESH);
   }
 
   function apiGeocode(params) {
@@ -183,7 +186,7 @@
   }
 
   function apiNws(url) {
-    return apiFetchJson(apiUrl("api/nws.php?url=" + encodeURIComponent(url)));
+    return apiFetchJson(apiUrl("api/nws.php?url=" + encodeURIComponent(url)), ALWAYS_FRESH);
   }
 
   function formatShortTime(iso) {
