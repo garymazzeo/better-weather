@@ -6,7 +6,8 @@
     "test": "node --test",
     "vendor": "cp node_modules/chart.js/dist/chart.umd.min.js js/vendor/ && cp node_modules/suncalc/suncalc.js js/vendor/suncalc.js",
     "postinstall": "npm run vendor",
-    "serve": "php -S 127.0.0.1:8080 -t ."
+    "serve": "php -S 127.0.0.1:8080 -t .",
+    "lint": "eslint js"
   },
   "repository": {
     "type": "git",
@@ -23,5 +24,8 @@
   "dependencies": {
     "chart.js": "^4.5.1",
     "suncalc": "^1.9.0"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0"
   }
 }

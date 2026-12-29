@@ -11,13 +11,13 @@
    */
   function parseValidTimeInterval(str) {
     if (!str || typeof str !== "string") return null;
-    var slash = str.indexOf("/");
+    const slash = str.indexOf("/");
     if (slash < 0) return null;
-    var startStr = str.slice(0, slash);
-    var durStr = str.slice(slash + 1);
-    var startMs = Date.parse(startStr);
+    const startStr = str.slice(0, slash);
+    const durStr = str.slice(slash + 1);
+    const startMs = Date.parse(startStr);
     if (isNaN(startMs)) return null;
-    var durMs = parseIsoDurationMs(durStr);
+    const durMs = parseIsoDurationMs(durStr);
     if (durMs == null || durMs <= 0) return null;
     return { startMs: startMs, endMs: startMs + durMs };
   }
@@ -25,23 +25,23 @@
   /** ISO 8601 duration to milliseconds (P…D, PT…H, M, S; combined). */
   function parseIsoDurationMs(s) {
     if (!s || s[0] !== "P") return null;
-    var days = 0;
-    var hours = 0;
-    var minutes = 0;
-    var seconds = 0;
-    var tIndex = s.indexOf("T");
-    var datePart = tIndex >= 0 ? s.slice(1, tIndex) : s.slice(1);
-    var timePart = tIndex >= 0 ? s.slice(tIndex + 1) : "";
+    let days = 0;
+    let hours = 0;
+    let minutes = 0;
+    let seconds = 0;
+    const tIndex = s.indexOf("T");
+    const datePart = tIndex >= 0 ? s.slice(1, tIndex) : s.slice(1);
+    const timePart = tIndex >= 0 ? s.slice(tIndex + 1) : "";
 
-    var dm = datePart.match(/(\d+)D/);
+    const dm = datePart.match(/(\d+)D/);
     if (dm) days += parseInt(dm[1], 10);
 
     if (timePart) {
-      var hm = timePart.match(/(\d+)H/);
+      const hm = timePart.match(/(\d+)H/);
       if (hm) hours += parseInt(hm[1], 10);
-      var mm = timePart.match(/(\d+)M/);
+      const mm = timePart.match(/(\d+)M/);
       if (mm) minutes += parseInt(mm[1], 10);
-      var sm = timePart.match(/(\d+(?:\.\d+)?)S/);
+      const sm = timePart.match(/(\d+(?:\.\d+)?)S/);
       if (sm) seconds += parseFloat(sm[1]);
     }
 
@@ -59,7 +59,7 @@
   }
 
   /** How each NWS weather type is shown. Types not listed aren't precipitation. */
-  var SHOWN_AS = {
+  const SHOWN_AS = {
     rain: "rain",
     rain_showers: "rain",
     drizzle: "rain",
@@ -72,7 +72,7 @@
   };
 
   /** NWS weather types that affect visibility or travel, in the order of the page's lines. */
-  var HAZARD_TYPES = [
+  const HAZARD_TYPES = [
     "blowing_snow",
     "blowing_dust",
     "blowing_sand",
@@ -87,7 +87,7 @@
   ];
 
   /** NWS coverage as a level: 1 slight chance, 2 chance, 3 likely, 4 definite. */
-  var COVERAGE_LEVELS = {
+  const COVERAGE_LEVELS = {
     slight_chance: 1,
     isolated: 1,
     few: 1,
@@ -107,7 +107,7 @@
   };
 
   /** Coverages that only say how likely it is. The others also say how it falls or where. */
-  var PLAIN_COVERAGES = ["slight_chance", "chance", "likely", "definite"];
+  const PLAIN_COVERAGES = ["slight_chance", "chance", "likely", "definite"];
 
   /**
    * An hour's level for each type, where 0 is not forecast. The details have the NWS
@@ -120,7 +120,7 @@
   }
 
   /** NWS attributes for hail in a storm. They rank below any known coverage of hail itself. */
-  var STORM_HAIL_RANKS = { small_hail: 0.25, large_hail: 0.5 };
+  const STORM_HAIL_RANKS = { small_hail: 0.25, large_hail: 0.5 };
 
   function hazardRank(coverage) {
     return COVERAGE_LEVELS[coverage] || STORM_HAIL_RANKS[coverage] || 0;
@@ -131,7 +131,7 @@
    * with the higher rank, or the first one if they are equal.
    */
   function addHazard(hour, type, coverage) {
-    var rank = hazardRank(coverage);
+    const rank = hazardRank(coverage);
     if (type in hour.hazards && rank <= hazardRank(hour.hazards[type])) return;
     hour.hazards[type] = rank ? coverage : null;
   }
@@ -147,12 +147,12 @@
 
   function addWeatherEntry(hour, entry) {
     if (entry) addHazards(hour, entry);
-    var type = entry && SHOWN_AS[entry.weather];
+    const type = entry && SHOWN_AS[entry.weather];
     if (!type) return;
-    var coverage = entry.coverage;
+    const coverage = entry.coverage;
     /* Precipitation with a missing or unknown coverage is shown rather than hidden */
-    var level = COVERAGE_LEVELS[coverage] || 1;
-    var hasDetail = coverage in COVERAGE_LEVELS && PLAIN_COVERAGES.indexOf(coverage) < 0;
+    const level = COVERAGE_LEVELS[coverage] || 1;
+    const hasDetail = coverage in COVERAGE_LEVELS && PLAIN_COVERAGES.indexOf(coverage) < 0;
     if (level > hour[type]) {
       hour[type] = level;
       if (hasDetail) hour.details[type] = coverage;
@@ -169,22 +169,22 @@
    * @param {function(*): number|null} mapValue
    */
   function alignNumericSeries(values, hourStarts, rangeStart, rangeEnd, mapValue) {
-    var out = [];
-    for (var h = 0; h < hourStarts.length; h++) {
+    const out = [];
+    for (let h = 0; h < hourStarts.length; h++) {
       out.push(null);
     }
     if (!values || !values.length) return out;
 
-    for (var i = 0; i < values.length; i++) {
-      var row = values[i];
-      var iv = parseValidTimeInterval(row.validTime);
+    for (let i = 0; i < values.length; i++) {
+      const row = values[i];
+      const iv = parseValidTimeInterval(row.validTime);
       if (!iv) continue;
-      var v = mapValue(row.value);
+      const v = mapValue(row.value);
       if (v == null || isNaN(v)) continue;
-      var h0 = Math.max(floorToHour(iv.startMs), rangeStart);
-      var h1 = Math.min(ceilToHour(iv.endMs), rangeEnd);
-      for (var t = h0; t < h1; t += 3600000) {
-        var idx = Math.floor((t - rangeStart) / 3600000);
+      const h0 = Math.max(floorToHour(iv.startMs), rangeStart);
+      const h1 = Math.min(ceilToHour(iv.endMs), rangeEnd);
+      for (let t = h0; t < h1; t += 3600000) {
+        const idx = Math.floor((t - rangeStart) / 3600000);
         if (idx >= 0 && idx < out.length) out[idx] = v;
       }
     }
@@ -192,31 +192,31 @@
   }
 
   function alignWeatherSeries(values, hourStarts, rangeStart, rangeEnd) {
-    var out = [];
-    for (var h = 0; h < hourStarts.length; h++) {
+    const out = [];
+    for (let h = 0; h < hourStarts.length; h++) {
       out.push(emptyWeather());
     }
     if (!values || !values.length) return out;
 
-    for (var i = 0; i < values.length; i++) {
-      var row = values[i];
-      var iv = parseValidTimeInterval(row.validTime);
+    for (let i = 0; i < values.length; i++) {
+      const row = values[i];
+      const iv = parseValidTimeInterval(row.validTime);
       if (!iv) continue;
-      var list = row.value;
+      const list = row.value;
       if (!Array.isArray(list)) continue;
-      var h0 = Math.max(floorToHour(iv.startMs), rangeStart);
-      var h1 = Math.min(ceilToHour(iv.endMs), rangeEnd);
-      for (var t = h0; t < h1; t += 3600000) {
-        var idx = Math.floor((t - rangeStart) / 3600000);
+      const h0 = Math.max(floorToHour(iv.startMs), rangeStart);
+      const h1 = Math.min(ceilToHour(iv.endMs), rangeEnd);
+      for (let t = h0; t < h1; t += 3600000) {
+        const idx = Math.floor((t - rangeStart) / 3600000);
         if (idx < 0 || idx >= out.length) continue;
-        for (var j = 0; j < list.length; j++) addWeatherEntry(out[idx], list[j]);
+        for (let j = 0; j < list.length; j++) addWeatherEntry(out[idx], list[j]);
       }
     }
     return out;
   }
 
   function layerValues(props, key) {
-    var L = props[key];
+    const L = props[key];
     if (!L || !Array.isArray(L.values)) return [];
     return L.values;
   }
@@ -231,7 +231,7 @@
     return kmh * 0.621371;
   }
 
-  var INCHES_PER_UNIT = { mm: 1 / 25.4, m: 1000 / 25.4 };
+  const INCHES_PER_UNIT = { mm: 1 / 25.4, m: 1000 / 25.4 };
 
   /**
    * NWS gives amounts as totals for a block of time, so they stay whole instead of
@@ -241,16 +241,16 @@
    *   the index of its first hour and of the hour after its last.
    */
   function amountBlocks(props, key, rangeStart, rangeEnd) {
-    var unit = String((props[key] && props[key].uom) || "").split(":").pop();
-    var inchesPerUnit = INCHES_PER_UNIT[unit];
-    var blocks = [];
+    const unit = String((props[key] && props[key].uom) || "").split(":").pop();
+    const inchesPerUnit = INCHES_PER_UNIT[unit];
+    const blocks = [];
     /* No amount is better than one in the wrong unit */
     if (!inchesPerUnit) return blocks;
     layerValues(props, key).forEach(function (row) {
-      var iv = parseValidTimeInterval(row.validTime);
+      const iv = parseValidTimeInterval(row.validTime);
       if (!iv || typeof row.value !== "number") return;
-      var start = Math.max(floorToHour(iv.startMs), rangeStart);
-      var end = Math.min(ceilToHour(iv.endMs), rangeEnd);
+      const start = Math.max(floorToHour(iv.startMs), rangeStart);
+      const end = Math.min(ceilToHour(iv.endMs), rangeEnd);
       if (start >= end) return;
       blocks.push({
         startMs: iv.startMs,
@@ -268,8 +268,8 @@
    * @returns {object} timeline + aligned series
    */
   function buildHourlyTimeline(gridGeoJson) {
-    var props = (gridGeoJson && gridGeoJson.properties) || {};
-    var keys = [
+    const props = (gridGeoJson && gridGeoJson.properties) || {};
+    const keys = [
       "temperature",
       "dewpoint",
       "windChill",
@@ -283,23 +283,23 @@
       "quantitativePrecipitation",
     ];
 
-    var minStart = Infinity;
-    var maxEnd = -Infinity;
+    let minStart = Infinity;
+    let maxEnd = -Infinity;
 
     function considerLayer(k) {
-      var vals = layerValues(props, k);
-      for (var i = 0; i < vals.length; i++) {
-        var iv = parseValidTimeInterval(vals[i].validTime);
+      const vals = layerValues(props, k);
+      for (let i = 0; i < vals.length; i++) {
+        const iv = parseValidTimeInterval(vals[i].validTime);
         if (!iv) continue;
         minStart = Math.min(minStart, iv.startMs);
         maxEnd = Math.max(maxEnd, iv.endMs);
       }
     }
 
-    for (var ki = 0; ki < keys.length; ki++) considerLayer(keys[ki]);
-    var wvals = layerValues(props, "weather");
-    for (var wi = 0; wi < wvals.length; wi++) {
-      var wiv = parseValidTimeInterval(wvals[wi].validTime);
+    for (let ki = 0; ki < keys.length; ki++) considerLayer(keys[ki]);
+    const wvals = layerValues(props, "weather");
+    for (let wi = 0; wi < wvals.length; wi++) {
+      const wiv = parseValidTimeInterval(wvals[wi].validTime);
       if (wiv) {
         minStart = Math.min(minStart, wiv.startMs);
         maxEnd = Math.max(maxEnd, wiv.endMs);
@@ -328,88 +328,88 @@
       };
     }
 
-    var rangeStart = floorToHour(minStart);
-    var rangeEnd = ceilToHour(maxEnd);
+    let rangeStart = floorToHour(minStart);
+    const rangeEnd = ceilToHour(maxEnd);
 
     // Clamp the displayed timeline to start at the user's current hour (when within range).
-    var nowFloorHour = floorToHour(Date.now());
+    const nowFloorHour = floorToHour(Date.now());
     if (nowFloorHour > rangeStart && nowFloorHour < rangeEnd) {
       rangeStart = nowFloorHour;
     }
 
-    var hourStarts = [];
-    for (var t = rangeStart; t < rangeEnd; t += 3600000) {
+    const hourStarts = [];
+    for (let t = rangeStart; t < rangeEnd; t += 3600000) {
       hourStarts.push(t);
     }
 
-    var id = function (x) {
+    const id = function (x) {
       return typeof x === "number" ? x : null;
     };
 
-    var tempC = alignNumericSeries(
+    const tempC = alignNumericSeries(
       layerValues(props, "temperature"),
       hourStarts,
       rangeStart,
       rangeEnd,
       id
     );
-    var dewC = alignNumericSeries(
+    const dewC = alignNumericSeries(
       layerValues(props, "dewpoint"),
       hourStarts,
       rangeStart,
       rangeEnd,
       id
     );
-    var wcC = alignNumericSeries(
+    const wcC = alignNumericSeries(
       layerValues(props, "windChill"),
       hourStarts,
       rangeStart,
       rangeEnd,
       id
     );
-    var windKmh = alignNumericSeries(
+    const windKmh = alignNumericSeries(
       layerValues(props, "windSpeed"),
       hourStarts,
       rangeStart,
       rangeEnd,
       id
     );
-    var windDirectionDeg = alignNumericSeries(
+    const windDirectionDeg = alignNumericSeries(
       layerValues(props, "windDirection"),
       hourStarts,
       rangeStart,
       rangeEnd,
       id
     );
-    var gustKmh = alignNumericSeries(
+    const gustKmh = alignNumericSeries(
       layerValues(props, "windGust"),
       hourStarts,
       rangeStart,
       rangeEnd,
       id
     );
-    var rh = alignNumericSeries(
+    const rh = alignNumericSeries(
       layerValues(props, "relativeHumidity"),
       hourStarts,
       rangeStart,
       rangeEnd,
       id
     );
-    var pop = alignNumericSeries(
+    const pop = alignNumericSeries(
       layerValues(props, "probabilityOfPrecipitation"),
       hourStarts,
       rangeStart,
       rangeEnd,
       id
     );
-    var sky = alignNumericSeries(
+    const sky = alignNumericSeries(
       layerValues(props, "skyCover"),
       hourStarts,
       rangeStart,
       rangeEnd,
       id
     );
-    var thunder = alignNumericSeries(
+    const thunder = alignNumericSeries(
       layerValues(props, "probabilityOfThunder"),
       hourStarts,
       rangeStart,
@@ -417,22 +417,22 @@
       id
     );
 
-    var weather = alignWeatherSeries(wvals, hourStarts, rangeStart, rangeEnd);
+    const weather = alignWeatherSeries(wvals, hourStarts, rangeStart, rangeEnd);
 
     /* The hours before the timeline that its first liquid total also covers */
-    var liquid = amountBlocks(props, "quantitativePrecipitation", rangeStart, rangeEnd);
-    var liquidStart = liquid.reduce(function (start, block) {
+    const liquid = amountBlocks(props, "quantitativePrecipitation", rangeStart, rangeEnd);
+    const liquidStart = liquid.reduce(function (start, block) {
       return Math.min(start, floorToHour(block.startMs));
     }, rangeStart);
-    var earlierHours = [];
-    for (var e = liquidStart; e < rangeStart; e += 3600000) earlierHours.push(e);
-    var earlierWeather = alignWeatherSeries(wvals, earlierHours, liquidStart, rangeStart);
+    const earlierHours = [];
+    for (let e = liquidStart; e < rangeStart; e += 3600000) earlierHours.push(e);
+    const earlierWeather = alignWeatherSeries(wvals, earlierHours, liquidStart, rangeStart);
 
-    var temperatureF = tempC.map(cToF);
-    var dewpointF = dewC.map(cToF);
-    var windChillF = wcC.map(cToF);
-    var windMph = windKmh.map(kmhToMph);
-    var gustMph = gustKmh.map(kmhToMph);
+    const temperatureF = tempC.map(cToF);
+    const dewpointF = dewC.map(cToF);
+    const windChillF = wcC.map(cToF);
+    const windMph = windKmh.map(kmhToMph);
+    const gustMph = gustKmh.map(kmhToMph);
 
     return {
       hourStarts: hourStarts,
@@ -465,13 +465,13 @@
   /** Percent for each hour: the NWS thunder percentage, or else one based on the level. */
   function thunderLine(timeline) {
     return timeline.weather.map(function (hour, i) {
-      var percent = timeline.thunderPct[i];
+      const percent = timeline.thunderPct[i];
       if (percent != null) return percent;
       return hour.thunder ? hour.thunder * 22 : null;
     });
   }
 
-  var PRECIPITATION_TYPES = ["rain", "snow", "freezingRain", "sleet"];
+  const PRECIPITATION_TYPES = ["rain", "snow", "freezingRain", "sleet"];
 
   /** The types forecast in at least one hour of a timeline's weather, in the order of the page's rows. */
   function precipitationTypes(weather) {
@@ -487,18 +487,18 @@
    * for the row of its own. Rows with nothing above zero are left out.
    */
   function precipitationTotals(timeline) {
-    var types = precipitationTypes(timeline.weather);
-    var amounts = timeline.amounts;
-    var rows = {};
+    const types = precipitationTypes(timeline.weather);
+    const amounts = timeline.amounts;
+    const rows = {};
     if (types.indexOf("snow") >= 0) rows.snow = amounts.snow;
     if (types.indexOf("freezingRain") >= 0) rows.freezingRain = amounts.ice;
     /* NWS doesn't say how much of the liquid is rain, unless rain is all there is. The
        first total can include snow or ice from hours that are already over. */
-    var liquidTypes = precipitationTypes(timeline.earlierWeather.concat(timeline.weather));
-    var onlyRain = types.length === 1 && liquidTypes.length === 1 && types[0] === "rain";
+    const liquidTypes = precipitationTypes(timeline.earlierWeather.concat(timeline.weather));
+    const onlyRain = types.length === 1 && liquidTypes.length === 1 && types[0] === "rain";
     rows[onlyRain ? "rain" : "liquid"] = amounts.liquid;
     Object.keys(rows).forEach(function (row) {
-      var hasTotal = rows[row].some(function (block) {
+      const hasTotal = rows[row].some(function (block) {
         return block.inches > 0;
       });
       if (!hasTotal) delete rows[row];
@@ -514,11 +514,11 @@
    */
   function hazardRows(weather) {
     return HAZARD_TYPES.map(function (type) {
-      var blocks = [];
+      const blocks = [];
       weather.forEach(function (hour, i) {
         if (!(type in hour.hazards)) return;
-        var coverage = hour.hazards[type];
-        var last = blocks[blocks.length - 1];
+        const coverage = hour.hazards[type];
+        const last = blocks[blocks.length - 1];
         if (last && last.to === i && last.coverage === coverage) last.to = i + 1;
         else blocks.push({ from: i, to: i + 1, coverage: coverage });
       });

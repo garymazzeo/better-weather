@@ -5,10 +5,10 @@
 (function (global) {
   "use strict";
 
-  var COVERAGE_WORDS = ["None", "Slight chance", "Chance", "Likely", "Definite"];
+  const COVERAGE_WORDS = ["None", "Slight chance", "Chance", "Likely", "Definite"];
 
   /** Legend wording for the NWS coverages that say more than how likely it is. */
-  var DETAIL_WORDS = {
+  const DETAIL_WORDS = {
     isolated: "isolated",
     few: "in a few places",
     patchy: "patchy",
@@ -36,7 +36,7 @@
    * labelZero: zero is worth a label on the line; noLabel: the axis says it all;
    * width: legend room in characters, for values that share a legend.
    */
-  var FORMATS = {
+  const FORMATS = {
     temperature: { toText: round, unit: "°", labelUnit: "°", labelZero: true, width: 4 },
     speed: { toText: round, unit: " mph", labelUnit: "", width: 6 },
     percent: { toText: round, unit: "%", labelUnit: "%", width: 4 },
@@ -53,13 +53,13 @@
    */
   function formatValue(format, v, detail) {
     if (isMissing(v)) return "–";
-    var text = FORMATS[format].toText(v) + FORMATS[format].unit;
+    const text = FORMATS[format].toText(v) + FORMATS[format].unit;
     return detail ? text + ", " + DETAIL_WORDS[detail] : text;
   }
 
   /** Text beside a point, or "" for no label. */
   function formatLabel(format, v) {
-    var f = FORMATS[format];
+    const f = FORMATS[format];
     if (f.noLabel || isMissing(v) || (v === 0 && !f.labelZero)) return "";
     return f.toText(v) + f.labelUnit;
   }
@@ -69,7 +69,7 @@
   }
 
   /** How each row's block totals are written: NWS measures snow less finely than liquid. */
-  var TOTALS = {
+  const TOTALS = {
     rain: { decimals: 2, substance: " of rain" },
     snow: { decimals: 1, substance: " of snow" },
     freezingRain: { decimals: 2, substance: " of ice" },
@@ -78,8 +78,8 @@
 
   /** Rounded inches. An amount too small to show is "<0.01", not zero. */
   function inchesText(row, inches) {
-    var decimals = TOTALS[row].decimals;
-    var text = inches.toFixed(decimals);
+    const decimals = TOTALS[row].decimals;
+    const text = inches.toFixed(decimals);
     return Number(text) === 0 ? "<" + Math.pow(10, -decimals).toFixed(decimals) : text;
   }
 
@@ -102,7 +102,7 @@
    * @param {function(string): boolean} fits
    */
   function formatBlockLabel(row, inches, fits) {
-    var number = inchesText(row, inches);
+    const number = inchesText(row, inches);
     if (fits(number + " in")) return number + " in";
     return fits(number) ? number : "";
   }
@@ -113,7 +113,7 @@
   }
 
   /** Hail that NWS gives only as a detail of a storm, so it depends on there being one. */
-  var STORM_HAIL = {
+  const STORM_HAIL = {
     small_hail: "Small, in any storms",
     large_hail: "Large, in any storms",
   };
@@ -131,19 +131,19 @@
 
   /** Text inside a hazard's box, or as much of it as there is room for. */
   function formatHazardBlock(type, block, fits) {
-    var text = formatHazardCoverage(block) || nwsName(type);
+    const text = formatHazardCoverage(block) || nwsName(type);
     if (fits(text)) return text;
-    var size = block.coverage in STORM_HAIL ? text.split(",")[0] : "";
+    const size = block.coverage in STORM_HAIL ? text.split(",")[0] : "";
     return size && fits(size) ? size : "";
   }
 
   /* Text box around a baseline, for 12px labels */
-  var ASCENT = 10;
-  var DESCENT = 2;
-  var LINE_HEIGHT = ASCENT + DESCENT + 1;
+  const ASCENT = 10;
+  const DESCENT = 2;
+  const LINE_HEIGHT = ASCENT + DESCENT + 1;
   /* Baseline distance from the point, clear of the selected hour's ring */
-  var ABOVE = 8;
-  var BELOW = 16;
+  const ABOVE = 8;
+  const BELOW = 16;
 
   /**
    * Choose a baseline for each label, above or below its point, so that none
@@ -154,7 +154,7 @@
    * @returns {object[]} the labels that fit, each with a baseline
    */
   function placeLabels(columns, area) {
-    var placed = [];
+    const placed = [];
 
     function fits(label, baseline) {
       if (baseline - ASCENT < area.top || baseline + DESCENT > area.bottom) return false;
@@ -167,22 +167,22 @@
     }
 
     columns.forEach(function (column) {
-      var inside = column.map(function (label) {
-        var half = label.width / 2;
-        var x = Math.max(area.left + half, Math.min(area.right - half, label.x));
+      const inside = column.map(function (label) {
+        const half = label.width / 2;
+        const x = Math.max(area.left + half, Math.min(area.right - half, label.x));
         return Object.assign({}, label, { x: x });
       });
-      var sorted = inside.sort(function (a, b) {
+      const sorted = inside.sort(function (a, b) {
         return a.y - b.y;
       });
       /* Outermost lines first: they have free space on their outer side */
-      var bottom = sorted.length > 1 ? sorted.pop() : null;
-      var order = bottom ? [sorted[0], bottom].concat(sorted.slice(1)) : sorted;
+      const bottom = sorted.length > 1 ? sorted.pop() : null;
+      const order = bottom ? [sorted[0], bottom].concat(sorted.slice(1)) : sorted;
 
       order.forEach(function (label) {
-        var spots = [label.y - ABOVE, label.y + BELOW];
+        const spots = [label.y - ABOVE, label.y + BELOW];
         if (label === bottom) spots.reverse();
-        for (var i = 0; i < spots.length; i++) {
+        for (let i = 0; i < spots.length; i++) {
           if (!fits(label, spots[i])) continue;
           placed.push(Object.assign({}, label, { baseline: spots[i] }));
           return;
