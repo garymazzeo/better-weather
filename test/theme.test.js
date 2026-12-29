@@ -55,6 +55,15 @@ for (const [name, theme] of Object.entries({ light, dark })) {
     }
   });
 
+  test(`${name}: field outlines have at least 3:1 contrast`, () => {
+    const [, outline] = css.match(/\.place-form input \{[^}]*border: 1px solid var\((--[\w-]+)\)/);
+    /* The field's own background, and the box it is in */
+    for (const surface of ["--bg", "--card"]) {
+      const ratio = contrast(theme[outline], theme[surface]);
+      assert.ok(ratio >= 3, `${outline} on ${surface} is ${ratio.toFixed(2)}`);
+    }
+  });
+
   test(`${name}: series colors, also used for number labels, have at least 4.5:1`, () => {
     assert.ok(series.length > 0);
     for (const line of series) {

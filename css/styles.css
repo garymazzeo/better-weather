@@ -1,5 +1,14 @@
 /* Better Weather — light and dark themes, single-level cards, scroll affordances */
 
+/* Every weight in one file. index.html preloads it, so the paths must match. */
+@font-face {
+  font-family: "Outfit";
+  src: url("../fonts/outfit-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Light is the default; dark overrides the same names below. js/theme.js reads
    these for the charts, so chart colors belong here too. */
 :root {
@@ -8,6 +17,7 @@
   --card: #ffffff;
   --night: #e6ecf4;
   --border: #ccd6e1;
+  --field-border: #7a8898;
   --text: #14212e;
   --text-muted: #4b5c6e;
   --text-faint: #5d6c7c;
@@ -45,6 +55,7 @@
     --card: #18222d;
     --night: #111922;
     --border: #304050;
+    --field-border: #6b7d90;
     --text: #edf2f7;
     --text-muted: #a9b7c6;
     --text-faint: #8494a5;
@@ -456,14 +467,53 @@ body {
   font-size: 0.85rem;
 }
 
-.place-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+/* On its own line, under the button for the current location */
+.location-actions .place-form {
+  flex-basis: 100%;
 }
 
+.place-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.place-form__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+/* Always on one line. Beside the ZIP code where there is room for that too. */
+.place-form__city-state {
+  display: flex;
+  flex: 1 1 10rem;
+  gap: 0.5rem;
+  max-width: 15rem;
+}
+
+.place-form__city-state .place-form__field:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.place-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.place-form__field label {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+/* In line with the text in the fields, not their labels */
 .place-form__or {
+  padding-bottom: 0.7rem;
   color: var(--text-muted);
   font-size: 0.85rem;
 }
@@ -471,16 +521,17 @@ body {
 .place-form input {
   max-width: 100%;
   padding: 0.55rem 0.65rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 8px;
   background: var(--bg);
   color: var(--text);
   font: inherit;
 }
 
-.place-form input::placeholder {
+/* While a place loads. Not faded, to keep the outline's contrast. */
+.place-form input:read-only {
   color: var(--text-muted);
-  opacity: 1;
+  cursor: not-allowed;
 }
 
 .place-form input[name="zip"] {
@@ -488,7 +539,7 @@ body {
 }
 
 .place-form input[name="city"] {
-  width: 9rem;
+  width: 100%;
 }
 
 .place-form input[name="state"] {
@@ -520,11 +571,11 @@ body {
   outline-offset: 2px;
 }
 
-.btn:active:not(:disabled) {
+.btn:active:not([aria-disabled="true"]) {
   transform: scale(0.98);
 }
 
-.btn:disabled {
+.btn[aria-disabled="true"] {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -534,7 +585,7 @@ body {
   color: var(--on-accent);
 }
 
-.btn--primary:hover:not(:disabled) {
+.btn--primary:hover:not([aria-disabled="true"]) {
   filter: brightness(1.08);
 }
 
@@ -544,7 +595,7 @@ body {
   border: 1px solid var(--border);
 }
 
-.btn--secondary:hover:not(:disabled) {
+.btn--secondary:hover:not([aria-disabled="true"]) {
   background: var(--accent-soft);
   border-color: var(--accent-muted);
 }
@@ -666,6 +717,16 @@ body {
   cursor: pointer;
 }
 
+/* For keyboards and screen readers: others select an hour on the charts. Any focus shows
+   it, since it can't be clicked while hidden. */
+.hour-bar__slider:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .hour-bar__slider:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -674,11 +735,14 @@ body {
 
 .hour-bar__now {
   min-height: 44px;
+  margin-left: auto;
 }
 
+/* The slider goes under the hour and the button */
 @media (max-width: 639px) {
-  .hour-bar__when {
+  .hour-bar__slider {
     flex-basis: 100%;
+    order: 1;
   }
 }
 

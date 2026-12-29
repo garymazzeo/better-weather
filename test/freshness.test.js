@@ -43,6 +43,7 @@ test("the page never reuses a saved forecast", async () => {
     location: { href: "https://example.com/better-weather/" },
     localStorage: { getItem: () => '{"lat":42.279,"lon":-83.7838}', setItem() {} },
     BetterWeatherTheme: stub(),
+    setInterval() {},
     fetch(url, options) {
       requests.push({ url, cache: options && options.cache });
       if (!url.includes("points.php")) return new Promise(() => {});

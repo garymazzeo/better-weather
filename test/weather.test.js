@@ -216,3 +216,73 @@ test("thunder uses the NWS percentage when there is one, or else its likelihood"
   const line = window.BetterWeatherGrid.thunderLine(timeline);
   assert.deepEqual(Array.from(line), [5, 22, 88, null, 0]);
 });
+
+/** What the hour slider says for one hour with these values. */
+function spoken(values, ...entries) {
+  const [weather] = entries.length ? hoursOf([HOUR, ...entries]) : hoursOf([HOUR]);
+  const series = { temperatureF: null, windMph: null, pop: null, skyCover: null, ...values };
+  const timeline = Object.fromEntries(Object.entries(series).map(([key, v]) => [key, [v]]));
+  return window.BetterWeatherLabels.describeHour({ ...timeline, weather: [weather] }, 0);
+}
+
+test("the hour slider says the main weather for the hour", () => {
+  assert.equal(
+    spoken({ temperatureF: 28.4, pop: 62, windMph: 11.7, skyCover: 95 }, ["snow", "likely"]),
+    "28°, snow likely, 62% chance of precipitation, wind 12 mph"
+  );
+  assert.equal(
+    spoken({ temperatureF: 71, pop: 30 }, ["rain_showers", "chance"], ["thunderstorms", "slight_chance"]),
+    "71°, chance of rain, slight chance of thunder, 30% chance of precipitation"
+  );
+  assert.equal(spoken({ temperatureF: 33 }, ["freezing_rain", "definite"]), "33°, freezing rain");
+});
+
+test("the hour slider says the sky cover when it is dry", () => {
+  assert.equal(
+    spoken({ temperatureF: 0, pop: 0, windMph: 0, skyCover: 3 }),
+    "0°, clear, wind 0 mph"
+  );
+  assert.equal(spoken({ skyCover: 40 }), "partly cloudy");
+  assert.equal(spoken({ skyCover: 100 }), "cloudy");
+});
+
+test("a clear sky is sunny by day", () => {
+  const { describeHour, briefWeather } = window.BetterWeatherLabels;
+  const [weather] = hoursOf([HOUR]);
+  const at = (sky) => ({
+    temperatureF: [43], windMph: [null], pop: [null], skyCover: [sky], weather: [weather],
+  });
+  assert.equal(describeHour(at(3), 0, true), "43°, sunny");
+  assert.equal(briefWeather(at(3), 0, true), "43° Sunny");
+  assert.equal(briefWeather(at(20), 0, true), "43° Mostly sunny");
+  assert.equal(briefWeather(at(3), 0, false), "43° Clear");
+  assert.equal(briefWeather(at(null), 0, true), "43°");
+});
+
+test("brief weather puts precipitation before the sky", () => {
+  const [weather] = hoursOf([HOUR, ["snow", "likely"], ["thunderstorms", "chance"]]);
+  const timeline = { temperatureF: [28], skyCover: [100], weather: [weather] };
+  assert.equal(window.BetterWeatherLabels.briefWeather(timeline, 0, true), "28° Snow likely");
+});
+
+test("the hour slider says hazards such as fog, with the sky cover or precipitation", () => {
+  assert.equal(
+    spoken({ temperatureF: 32, skyCover: 100 }, ["freezing_fog", "areas"]),
+    "32°, cloudy, freezing fog"
+  );
+  assert.equal(
+    spoken({ skyCover: 100 }, ["snow", "likely"], ["blowing_snow", "patchy"]),
+    "snow likely, blowing snow"
+  );
+  const [weather] = hoursOf([HOUR]);
+  weather.hazards = { hail: "small_hail" };
+  const timeline = { temperatureF: [70], windMph: [null], pop: [null], skyCover: [60] };
+  assert.equal(
+    window.BetterWeatherLabels.describeHour({ ...timeline, weather: [weather] }, 0),
+    "70°, mostly cloudy, hail in any storms"
+  );
+});
+
+test("the hour slider leaves out what isn't known", () => {
+  assert.equal(spoken({}), "");
+});

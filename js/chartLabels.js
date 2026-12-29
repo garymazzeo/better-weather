@@ -57,6 +57,74 @@
     return detail ? text + ", " + DETAIL_WORDS[detail] : text;
   }
 
+  /** Precipitation and thunder in a sentence, in the order they are said. */
+  const SPOKEN_TYPES = {
+    rain: "rain",
+    snow: "snow",
+    freezingRain: "freezing rain",
+    sleet: "sleet",
+    thunder: "thunder",
+  };
+
+  /** Level from BetterWeatherGrid as words, such as "chance of rain" or "snow likely". */
+  function spokenLikelihood(name, level) {
+    if (level === 4) return name;
+    return level === 3 ? name + " likely" : coverageWord(level).toLowerCase() + " of " + name;
+  }
+
+  /** NWS words for the percentage of the sky that clouds cover. */
+  function skyWords(percent, isDay) {
+    if (percent <= 5) return isDay ? "sunny" : "clear";
+    if (percent <= 25) return isDay ? "mostly sunny" : "mostly clear";
+    if (percent <= 50) return "partly cloudy";
+    return percent <= 87 ? "mostly cloudy" : "cloudy";
+  }
+
+  /** Each kind of precipitation and thunder in an hour, or else the sky if it is known. */
+  function conditions(timeline, index, isDay) {
+    const weather = timeline.weather[index];
+    const sky = timeline.skyCover[index];
+    const types = Object.keys(SPOKEN_TYPES).filter(function (type) {
+      return weather[type] > 0;
+    });
+    if (!types.length) return isMissing(sky) ? [] : [skyWords(sky, isDay)];
+    return types.map(function (type) {
+      return spokenLikelihood(SPOKEN_TYPES[type], weather[type]);
+    });
+  }
+
+  /** An hour's temperature and first condition, such as "43° Sunny", for the page title. */
+  function briefWeather(timeline, index, isDay) {
+    const temperature = timeline.temperatureF[index];
+    const condition = conditions(timeline, index, isDay)[0];
+    const parts = [];
+    if (!isMissing(temperature)) parts.push(formatValue("temperature", temperature));
+    if (condition) parts.push(condition.charAt(0).toUpperCase() + condition.slice(1));
+    return parts.join(" ");
+  }
+
+  /**
+   * An hour's main weather for screen readers, such as "28°, snow likely, 62% chance of
+   * precipitation, wind 12 mph". Leaves out what isn't known.
+   * @param {object} timeline - from BetterWeatherGrid.buildHourlyTimeline
+   */
+  function describeHour(timeline, index, isDay) {
+    const temperature = timeline.temperatureF[index];
+    const chance = timeline.pop[index];
+    const wind = timeline.windMph[index];
+    const hazards = timeline.weather[index].hazards;
+    let parts = [];
+    if (!isMissing(temperature)) parts.push(formatValue("temperature", temperature));
+    parts = parts.concat(conditions(timeline, index, isDay));
+    Object.keys(hazards).forEach(function (type) {
+      const isInStorms = hazards[type] in STORM_HAIL;
+      parts.push(nwsName(type).toLowerCase() + (isInStorms ? " in any storms" : ""));
+    });
+    if (chance > 0) parts.push(formatValue("percent", chance) + " chance of precipitation");
+    if (!isMissing(wind)) parts.push("wind " + formatValue("speed", wind));
+    return parts.join(", ");
+  }
+
   /** Text beside a point, or "" for no label. */
   function formatLabel(format, v) {
     const f = FORMATS[format];
@@ -194,6 +262,8 @@
 
   global.BetterWeatherLabels = {
     formatValue: formatValue,
+    describeHour: describeHour,
+    briefWeather: briefWeather,
     formatLabel: formatLabel,
     legendWidth: legendWidth,
     formatHour: formatHour,
