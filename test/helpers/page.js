@@ -78,7 +78,7 @@ function element(page) {
 }
 
 /** Not the theme, which reads styles, or the records, which make their own requests. */
-const MODULES = ["gridSeries.js", "chartLabels.js", "chartPlugins.js", "discussionText.js", "periodIcon.js"];
+const MODULES = ["gridSeries.js", "chartLabels.js", "chartPlugins.js", "discussionText.js", "period.js", "periodCard.js"];
 
 /** Chart.js, as far as the page uses it. */
 class FakeChart {

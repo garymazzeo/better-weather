@@ -1,6 +1,8 @@
 /**
  * Record highs and lows from ACIS, the regional climate centers' database
  * (https://www.rcc-acis.org/docs_webservices.html).
+ * Supplies facts only: BetterWeatherPeriodCard puts them into words.
+ * Uses BetterWeatherPeriod to tell days from nights.
  * No page access: the caller passes in the function that makes requests, and the
  * storage that keeps the last location's records for the next visit.
  */
@@ -19,8 +21,6 @@
   const MAX_DAYS_LATE = 60;
   /** Stations to try before giving up on one kind. */
   const MAX_TRIES = 3;
-  /** Degrees from the record that count as near it. */
-  const NEAR_DEGREES = 3;
 
   /**
    * Saved for one location, the last one viewed: {lat, lon, searchedOn, station,
@@ -147,7 +147,8 @@
    * it belongs to the date the night ends.
    */
   function periodDate(period) {
-    return String((period.isDaytime ? period.startTime : period.endTime) || "").slice(0, 10);
+    const isNight = global.BetterWeatherPeriod.isNight(period);
+    return String((isNight ? period.endTime : period.startTime) || "").slice(0, 10);
   }
 
   function dayBefore(date) {
@@ -258,7 +259,7 @@
         return null;
       }
       /* Throws if the station is unreadable, here where it is caught */
-      describeSource(saved);
+      stationFacts(saved);
       const dates = Object.keys(saved.byDate);
       const current = dates.filter(function (date) {
         return date >= today;
@@ -298,7 +299,7 @@
    * @param {object} place - {lat, lon, feet}, where feet can be null
    * @param {object[]} periods - from the NWS forecast
    * @param {Storage|null} storage - localStorage, or null if it is blocked
-   * @returns {Promise<object|null>} {station, byDate}, for describe and describeSource
+   * @returns {Promise<object|null>} for find and stationFacts
    */
   function load(request, place, periods, storage) {
     const dates = periodDates(periods);
@@ -354,47 +355,35 @@
     });
   }
 
-  /** Card text for a period, such as {text: "Record high 61° (2015)", near: false}. */
-  function describe(period, records) {
-    if (typeof period.temperature !== "number" || (period.temperatureUnit || "F") !== "F") {
-      return null;
-    }
-    const kind = period.isDaytime ? "high" : "low";
-    const record = (records.byDate[periodDate(period)] || {})[kind];
-    if (!record) return null;
-    /* Degrees left before the forecast reaches the record */
-    const margin = (record.value - period.temperature) * (period.isDaytime ? 1 : -1);
-    let start = "Record " + kind;
-    if (margin < 0) start = (period.isDaytime ? "Above" : "Below") + " record " + kind;
-    else if (margin === 0) start = "Ties record " + kind;
-    else if (margin <= NEAR_DEGREES) start = "Near record " + kind;
-    return {
-      text: start + " " + record.value + "° (" + record.year + ")",
-      near: margin <= NEAR_DEGREES,
-    };
+  /**
+   * The record high for a day, or the record low for a night.
+   * @returns {{value: number, year: string}|null} null if there is none for its date
+   */
+  function find(period, records) {
+    const kind = global.BetterWeatherPeriod.isNight(period) ? "low" : "high";
+    return (records.byDate[periodDate(period)] || {})[kind] || null;
   }
 
-  /** Where the records come from, such as "Records from Chelsea, 2 miles away · since 1901". */
-  function describeSource(records) {
+  /**
+   * The station the records come from. Throws if it is unreadable.
+   * @returns {{name: string, miles: number, isOfficial: boolean, since: string}}
+   *   since is the year its records start
+   */
+  function stationFacts(records) {
     const station = records.station;
-    const name = station.name
-      .toLowerCase()
-      .replace(/\b[a-z]/g, function (letter) {
-        return letter.toUpperCase();
-      })
-      .replace(/ Of /g, " of ");
-    const miles = Math.max(1, Math.round(station.miles));
-    return (
-      "Records from " + name + ", " + miles + (miles === 1 ? " mile" : " miles") + " away" +
-      (station.official ? " (nearest official NWS climate site)" : "") +
-      " · since " + station.valid_daterange[0][0].slice(0, 4)
-    );
+    if (typeof station.name !== "string") throw new Error("Station without a name");
+    return {
+      name: station.name,
+      miles: station.miles,
+      isOfficial: !!station.official,
+      since: station.valid_daterange[0][0].slice(0, 4),
+    };
   }
 
   global.BetterWeatherRecords = {
     load: load,
     loadSaved: loadSaved,
-    describe: describe,
-    describeSource: describeSource,
+    find: find,
+    stationFacts: stationFacts,
   };
 })(typeof window !== "undefined" ? window : this);
