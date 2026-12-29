@@ -1,0 +1,41 @@
+name: Checks
+
+on:
+  pull_request:
+  # Also run by deploy.yml, which deploys only if these pass
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint and test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # Without PHP, npm test would skip the tests that need it
+      - name: Check PHP files
+        run: |
+          php --version
+          for file in api/*.php; do php -l "$file" || exit 1; done
+
+      # Even if linting fails, to show every problem at once
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: npm test
