@@ -57,7 +57,6 @@ jobs:
             --exclude='.gitignore' \
             --exclude='.github' \
             --exclude='*.md' \
-            --exclude='/.cursor' \
             --exclude='/.claude' \
             --exclude='/docs' \
             --exclude='/test' \
