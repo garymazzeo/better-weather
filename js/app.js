@@ -10,20 +10,20 @@
    * ring, ...}], strips}. The liquid total row has only a scroller and a strip, and the
    * hazards have a marker too, with a strip for each hazard.
    */
-  var chartViews = [];
+  let chartViews = [];
   /** The selected hour, an index into chartHours, shared by every chart and legend. */
-  var selectedHour = 0;
-  var chartHours = [];
-  var hourFormatter = null;
-  var chartTimeZone = "UTC";
-  var STORAGE_KEY = "better-weather-location";
-  var activeLat = null;
-  var activeLon = null;
-  var forecastLoadInFlight = false;
+  let selectedHour = 0;
+  let chartHours = [];
+  let hourFormatter = null;
+  let chartTimeZone = "UTC";
+  const STORAGE_KEY = "better-weather-location";
+  let activeLat = null;
+  let activeLon = null;
+  let forecastLoadInFlight = false;
   /** Counts loads, so that a late response to an earlier one can be ignored. */
-  var latestLoad = 0;
-  var pageReadyForTabRefresh = false;
-  var lastPlaceInputs = { zip: "", city: "", state: "" };
+  let latestLoad = 0;
+  let pageReadyForTabRefresh = false;
+  let lastPlaceInputs = { zip: "", city: "", state: "" };
 
   function $(id) {
     return document.getElementById(id);
@@ -34,7 +34,7 @@
   }
 
   function setStatus(id, message, kind) {
-    var el = $(id);
+    const el = $(id);
     el.hidden = !message;
     el.textContent = message;
     el.className = "status-banner";
@@ -44,7 +44,7 @@
 
   /** Show a message where it can be seen: in the location dialog if that is open. */
   function showStatus(message, kind) {
-    var isInDialog = $("location-dialog").open;
+    const isInDialog = $("location-dialog").open;
     setStatus("dialog-status", isInDialog ? message : "", kind);
     setStatus("status-banner", isInDialog ? "" : message, kind);
   }
@@ -55,29 +55,29 @@
   }
 
   function setLoading(isLoading) {
-    var extraBtns = [
+    const extraBtns = [
       "btn-geolocate",
       "btn-geolocate-hero",
       "btn-change-location",
       "btn-load-place",
       "btn-load-place-hero",
     ];
-    for (var b = 0; b < extraBtns.length; b++) {
-      var el = $(extraBtns[b]);
+    for (let b = 0; b < extraBtns.length; b++) {
+      const el = $(extraBtns[b]);
       if (el) el.disabled = isLoading;
     }
-    var forms = ["form-place", "form-place-hero"];
-    for (var f = 0; f < forms.length; f++) {
-      var form = $(forms[f]);
+    const forms = ["form-place", "form-place-hero"];
+    for (let f = 0; f < forms.length; f++) {
+      const form = $(forms[f]);
       if (!form) continue;
-      var inputs = form.querySelectorAll("button, input");
-      for (var i = 0; i < inputs.length; i++) inputs[i].disabled = isLoading;
+      const inputs = form.querySelectorAll("button, input");
+      for (let i = 0; i < inputs.length; i++) inputs[i].disabled = isLoading;
     }
   }
 
   /** A loading message is still true after the dialog closes, but its errors are not. */
   function onLocationDialogClose() {
-    var status = $("dialog-status");
+    const status = $("dialog-status");
     if (!status.hidden && status.getAttribute("role") === "status") {
       showStatus(status.textContent, "loading");
     } else {
@@ -98,7 +98,7 @@
   }
 
   function tryCloseLocationDialog() {
-    var dlg = $("location-dialog");
+    const dlg = $("location-dialog");
     if (!dlg || typeof dlg.close !== "function") return;
     try {
       if (dlg.open) dlg.close();
@@ -120,7 +120,7 @@
     return fetch(url, options).then(function (res) {
       return res.json().then(function (data) {
         if (!res.ok) {
-          var err = (data && data.error) || res.statusText || "Request failed";
+          const err = (data && data.error) || res.statusText || "Request failed";
           throw new Error(err);
         }
         return data;
@@ -129,16 +129,16 @@
   }
 
   /** For forecasts, which go out of date: never use or keep a copy the browser saved. */
-  var ALWAYS_FRESH = { cache: "no-store" };
+  const ALWAYS_FRESH = { cache: "no-store" };
 
   function apiPoints(lat, lon) {
-    var q =
+    const q =
       "lat=" + encodeURIComponent(String(lat)) + "&lon=" + encodeURIComponent(String(lon));
     return apiFetchJson(apiUrl("api/points.php?" + q), ALWAYS_FRESH);
   }
 
   function apiGeocode(params) {
-    var parts = [];
+    const parts = [];
     if (params.zip) parts.push("zip=" + encodeURIComponent(params.zip));
     if (params.city) parts.push("city=" + encodeURIComponent(params.city));
     if (params.state) parts.push("state=" + encodeURIComponent(params.state));
@@ -146,9 +146,9 @@
   }
 
   function readPlaceFromForm(form) {
-    var zipEl = form.querySelector('[name="zip"]');
-    var cityEl = form.querySelector('[name="city"]');
-    var stateEl = form.querySelector('[name="state"]');
+    const zipEl = form.querySelector('[name="zip"]');
+    const cityEl = form.querySelector('[name="city"]');
+    const stateEl = form.querySelector('[name="state"]');
     return {
       zip: zipEl ? String(zipEl.value).trim() : "",
       city: cityEl ? String(cityEl.value).trim() : "",
@@ -157,19 +157,19 @@
   }
 
   function syncPlaceInputs(zip, city, state) {
-    var zipIds = ["input-zip", "input-zip-hero"];
-    var cityIds = ["input-city", "input-city-hero"];
-    var stateIds = ["input-state", "input-state-hero"];
-    for (var zi = 0; zi < zipIds.length; zi++) {
-      var z = $(zipIds[zi]);
+    const zipIds = ["input-zip", "input-zip-hero"];
+    const cityIds = ["input-city", "input-city-hero"];
+    const stateIds = ["input-state", "input-state-hero"];
+    for (let zi = 0; zi < zipIds.length; zi++) {
+      const z = $(zipIds[zi]);
       if (z) z.value = zip;
     }
-    for (var ci = 0; ci < cityIds.length; ci++) {
-      var c = $(cityIds[ci]);
+    for (let ci = 0; ci < cityIds.length; ci++) {
+      const c = $(cityIds[ci]);
       if (c) c.value = city;
     }
-    for (var si = 0; si < stateIds.length; si++) {
-      var s = $(stateIds[si]);
+    for (let si = 0; si < stateIds.length; si++) {
+      const s = $(stateIds[si]);
       if (s) s.value = state;
     }
   }
@@ -193,11 +193,11 @@
 
   function loadSavedLocation() {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
-      var data = JSON.parse(raw);
-      var lat = Number(data.lat);
-      var lon = Number(data.lon);
+      const data = JSON.parse(raw);
+      const lat = Number(data.lat);
+      const lon = Number(data.lon);
       if (!isFinite(lat) || !isFinite(lon)) return null;
       return {
         lat: roundCoord(lat),
@@ -217,7 +217,7 @@
 
   function formatShortTime(iso) {
     try {
-      var d = new Date(iso);
+      const d = new Date(iso);
       if (isNaN(d.getTime())) return iso;
       return d.toLocaleString(undefined, {
         weekday: "short",
@@ -242,12 +242,12 @@
   }
 
   function destroyGridCharts() {
-    for (var i = 0; i < chartViews.length; i++) {
+    for (let i = 0; i < chartViews.length; i++) {
       if (chartViews[i].chart) chartViews[i].chart.destroy();
       chartViews[i].strips.forEach(function (strip) {
         strip.el.remove();
       });
-      for (var j = 0; j < chartViews[i].series.length; j++) {
+      for (let j = 0; j < chartViews[i].series.length; j++) {
         chartViews[i].series[j].ring.remove();
       }
     }
@@ -256,26 +256,26 @@
 
   function hasNumericSeries(arr) {
     if (!arr || !arr.length) return false;
-    for (var i = 0; i < arr.length; i++) {
+    for (let i = 0; i < arr.length; i++) {
       if (arr[i] != null && !isNaN(arr[i])) return true;
     }
     return false;
   }
 
   function setWrapVisible(id, vis) {
-    var el = $(id);
+    const el = $(id);
     if (el) el.hidden = !vis;
   }
 
-  var PX_PER_CHART_HOUR = 16;
+  const PX_PER_CHART_HOUR = 16;
   /** Space above each plot: a row for the dates, then room for labels on high values. */
-  var DATE_ROOM = 18;
-  var LABEL_ROOM = 18;
+  const DATE_ROOM = 18;
+  const LABEL_ROOM = 18;
   /** The same for plots without number labels: just room for the selected hour's ring. */
-  var RING_ROOM = 8;
+  const RING_ROOM = 8;
   /** Extra space between the bars and the hours below them, for a strip of totals.
       Matches --strip-room in css/styles.css. */
-  var STRIP_ROOM = 22;
+  const STRIP_ROOM = 22;
 
   /** Chart.js option that is looked up again on every chart update. */
   function themeColor(name) {
@@ -291,7 +291,7 @@
 
   /** Recolor in place: the canvases stay put, so the scroll position does too. */
   function recolorGridCharts() {
-    for (var i = 0; i < chartViews.length; i++) {
+    for (let i = 0; i < chartViews.length; i++) {
       if (chartViews[i].chart) chartViews[i].chart.update("none");
     }
   }
@@ -303,20 +303,20 @@
   function selectHour(index, keepInView) {
     if (!chartHours.length) return;
     selectedHour = Math.max(0, Math.min(chartHours.length - 1, index));
-    var when = hourFormatter.format(new Date(chartHours[selectedHour]));
-    var slider = $("hour-slider");
+    const when = hourFormatter.format(new Date(chartHours[selectedHour]));
+    const slider = $("hour-slider");
     slider.value = String(selectedHour);
     slider.setAttribute("aria-valuetext", when);
     $("hour-when").textContent = when;
 
-    var x = (selectedHour + 0.5) * PX_PER_CHART_HOUR;
-    for (var i = 0; i < chartViews.length; i++) {
-      var view = chartViews[i];
+    const x = (selectedHour + 0.5) * PX_PER_CHART_HOUR;
+    for (let i = 0; i < chartViews.length; i++) {
+      const view = chartViews[i];
       if (view.marker) view.marker.style.transform = "translateX(" + x + "px)";
-      for (var j = 0; j < view.series.length; j++) {
-        var entry = view.series[j];
-        var v = entry.dataset.data[selectedHour];
-        var details = entry.dataset.details;
+      for (let j = 0; j < view.series.length; j++) {
+        const entry = view.series[j];
+        const v = entry.dataset.data[selectedHour];
+        const details = entry.dataset.details;
         entry.value.textContent = BetterWeatherLabels.formatValue(
           entry.dataset.valueFormat,
           v,
@@ -335,9 +335,9 @@
 
   /** Highlight the block that has the selected hour, and describe it in the legend. */
   function selectBlock(strip) {
-    var selected = null;
+    let selected = null;
     strip.blocks.forEach(function (block, i) {
-      var isSelected = selectedHour >= block.from && selectedHour < block.to;
+      const isSelected = selectedHour >= block.from && selectedHour < block.to;
       if (isSelected) selected = block;
       if (strip.boxes[i]) strip.boxes[i].classList.toggle("block-strip__box--selected", isSelected);
     });
@@ -346,12 +346,12 @@
 
   function scrollToHour(x) {
     if (!chartViews.length) return;
-    var width = Infinity;
-    for (var i = 0; i < chartViews.length; i++) {
+    let width = Infinity;
+    for (let i = 0; i < chartViews.length; i++) {
       width = Math.min(width, chartViews[i].scroller.clientWidth);
     }
-    var scroller = chartViews[0].scroller;
-    var margin = 24;
+    const scroller = chartViews[0].scroller;
+    const margin = 24;
     if (x < scroller.scrollLeft + margin || x > scroller.scrollLeft + width - margin) {
       scroller.scrollLeft = x - width / 2;
       syncScroll(scroller);
@@ -360,9 +360,9 @@
 
   /** Scroll the other charts to match, noting where each was put for onChartScroll. */
   function syncScroll(source) {
-    var left = source.scrollLeft;
-    for (var i = 0; i < chartViews.length; i++) {
-      var view = chartViews[i];
+    const left = source.scrollLeft;
+    for (let i = 0; i < chartViews.length; i++) {
+      const view = chartViews[i];
       if (view.scroller === source || Math.abs(view.scroller.scrollLeft - left) <= 1) continue;
       view.scroller.scrollLeft = left;
       view.syncedLeft = view.scroller.scrollLeft;
@@ -374,9 +374,9 @@
    * chart being swiped back to an old position. Only follow the user's scrolling.
    */
   function onChartScroll(e) {
-    var scroller = e.currentTarget;
-    for (var i = 0; i < chartViews.length; i++) {
-      var view = chartViews[i];
+    const scroller = e.currentTarget;
+    for (let i = 0; i < chartViews.length; i++) {
+      const view = chartViews[i];
       if (view.scroller !== scroller) continue;
       if (view.syncedLeft === scroller.scrollLeft) return;
       view.syncedLeft = null;
@@ -385,12 +385,12 @@
   }
 
   function initHourSelection() {
-    var pointerX = null;
-    var pointerY = null;
+    let pointerX = null;
+    let pointerY = null;
 
     function selectAt(e) {
-      var left = e.currentTarget.getBoundingClientRect().left;
-      var index = Math.floor((e.clientX - left) / PX_PER_CHART_HOUR);
+      const left = e.currentTarget.getBoundingClientRect().left;
+      const index = Math.floor((e.clientX - left) / PX_PER_CHART_HOUR);
       if (index !== selectedHour) selectHour(index);
     }
 
@@ -404,8 +404,8 @@
       selectAt(e);
     }
 
-    var plots = document.querySelectorAll(".chart-plot");
-    for (var i = 0; i < plots.length; i++) {
+    const plots = document.querySelectorAll(".chart-plot");
+    for (let i = 0; i < plots.length; i++) {
       plots[i].addEventListener("pointermove", onPointerMove);
       plots[i].addEventListener("click", selectAt);
       plots[i].parentNode.addEventListener("scroll", onChartScroll, { passive: true });
@@ -428,20 +428,20 @@
 
   /** Wind chart: padded max, snapped to 5 mph for clean ticks. */
   function windAxisMaxMph(speedArr, gustArr) {
-    var m = 0;
+    let m = 0;
     function consider(arr) {
       if (!arr || !arr.length) return;
-      for (var i = 0; i < arr.length; i++) {
-        var v = arr[i];
+      for (let i = 0; i < arr.length; i++) {
+        const v = arr[i];
         if (v != null && !isNaN(v) && v > m) m = v;
       }
     }
     consider(speedArr);
     consider(gustArr);
     if (m <= 0) m = 15;
-    var headroom = Math.max(10, Math.ceil(m * 0.22));
-    var target = m + headroom;
-    var rounded = Math.ceil(target / 5) * 5;
+    const headroom = Math.max(10, Math.ceil(m * 0.22));
+    const target = m + headroom;
+    const rounded = Math.ceil(target / 5) * 5;
     return Math.max(rounded, 25);
   }
 
@@ -459,7 +459,7 @@
     return {
       id: "betterWeatherPointValueLabels",
       afterDatasetsDraw: function (chart) {
-        var ctx = chart.ctx;
+        const ctx = chart.ctx;
         ctx.save();
         ctx.font = '600 12px system-ui, "Outfit", sans-serif';
         ctx.textAlign = "center";
@@ -467,14 +467,14 @@
         ctx.lineJoin = "round";
         ctx.strokeStyle = BetterWeatherTheme.color("--card");
 
-        var columns = [];
-        for (var i = 0; i < chart.data.labels.length; i += labelEveryH) {
-          var column = [];
-          for (var di = 0; di < chart.data.datasets.length; di++) {
-            var ds = chart.data.datasets[di];
-            var text = BetterWeatherLabels.formatLabel(ds.valueFormat, ds.data[i]);
+        const columns = [];
+        for (let i = 0; i < chart.data.labels.length; i += labelEveryH) {
+          const column = [];
+          for (let di = 0; di < chart.data.datasets.length; di++) {
+            const ds = chart.data.datasets[di];
+            const text = BetterWeatherLabels.formatLabel(ds.valueFormat, ds.data[i]);
             if (!text) continue;
-            var point = chart.getDatasetMeta(di).data[i];
+            const point = chart.getDatasetMeta(di).data[i];
             column.push({
               text: text,
               x: point.x,
@@ -486,15 +486,15 @@
           columns.push(column);
         }
 
-        var area = chart.chartArea;
-        var placed = BetterWeatherLabels.placeLabels(columns, {
+        const area = chart.chartArea;
+        const placed = BetterWeatherLabels.placeLabels(columns, {
           left: area.left,
           right: area.right,
           top: area.top - LABEL_ROOM,
           bottom: area.bottom,
         });
-        for (var p = 0; p < placed.length; p++) {
-          var label = placed[p];
+        for (let p = 0; p < placed.length; p++) {
+          const label = placed[p];
           ctx.strokeText(label.text, label.x, label.baseline);
           ctx.fillStyle = BetterWeatherTheme.color(label.colorVar);
           ctx.fillText(label.text, label.x, label.baseline);
@@ -506,10 +506,10 @@
 
   /** A short piece of a series line, drawn as it is on the chart. */
   function lineSample(dataset) {
-    var SVG = "http://www.w3.org/2000/svg";
-    var svg = document.createElementNS(SVG, "svg");
+    const SVG = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("class", "stacked-charts__legend-line");
-    var line = document.createElementNS(SVG, "line");
+    const line = document.createElementNS(SVG, "line");
     line.setAttribute("x1", "2");
     line.setAttribute("x2", "28");
     line.setAttribute("y1", "2");
@@ -522,7 +522,7 @@
   }
 
   function barSample(colorVar) {
-    var sample = document.createElement("span");
+    const sample = document.createElement("span");
     sample.className = "stacked-charts__legend-bar";
     sample.style.backgroundColor = "var(" + colorVar + ")";
     return sample;
@@ -530,12 +530,12 @@
 
   /** Legend entry with a live value; returns the element that holds the value. */
   function addLegendEntry(ul, sample, label) {
-    var li = document.createElement("li");
+    const li = document.createElement("li");
     li.className = "stacked-charts__legend-item";
     sample.setAttribute("aria-hidden", "true");
-    var text = document.createElement("span");
+    const text = document.createElement("span");
     text.textContent = label + " ";
-    var value = document.createElement("b");
+    const value = document.createElement("b");
     value.className = "stacked-charts__legend-value";
     text.appendChild(value);
     li.appendChild(sample);
@@ -545,8 +545,8 @@
   }
 
   function addSeriesLegend(ul, dataset) {
-    var sample = isBar(dataset) ? barSample(dataset.colorVar) : lineSample(dataset);
-    var value = addLegendEntry(ul, sample, dataset.label);
+    const sample = isBar(dataset) ? barSample(dataset.colorVar) : lineSample(dataset);
+    const value = addLegendEntry(ul, sample, dataset.label);
     /* Fixed room, so entries don't move around as values change */
     if (!isBar(dataset)) {
       value.classList.add("stacked-charts__legend-value--fixed");
@@ -575,7 +575,7 @@
         return total(block) + ", from " + hourFormatter.format(new Date(block.startMs));
       },
       legend: function (block) {
-        var text = block && block.inches > 0 ? total(block) : "";
+        const text = block && block.inches > 0 ? total(block) : "";
         if (row !== "liquid") return text && "· " + text;
         return text || (block ? "None" : "–");
       },
@@ -584,7 +584,7 @@
 
   /** What a hazard's strip says. */
   function hazardText(type, hourStarts) {
-    var name = BetterWeatherLabels.formatHazard(type);
+    const name = BetterWeatherLabels.formatHazard(type);
     return {
       name: name,
       hasBox: function () {
@@ -595,7 +595,7 @@
       },
       spoken: function (block) {
         /* The end of the last hour, which can be the end of the timeline */
-        var endMs = hourStarts[block.to - 1] + 3600000;
+        const endMs = hourStarts[block.to - 1] + 3600000;
         return (
           (BetterWeatherLabels.formatHazardCoverage(block) || name) + ", " +
           hourFormatter.format(new Date(hourStarts[block.from])) + " to " +
@@ -612,18 +612,18 @@
    * @param {HTMLElement} value - legend element for the selected block
    */
   function addBlockStrip(plot, blocks, value, text) {
-    var ul = document.createElement("ul");
+    const ul = document.createElement("ul");
     ul.className = "block-strip";
     ul.setAttribute("aria-label", text.name);
     plot.appendChild(ul);
-    var boxes = blocks.map(function (block) {
+    const boxes = blocks.map(function (block) {
       if (!text.hasBox(block)) return null;
-      var box = document.createElement("li");
+      const box = document.createElement("li");
       box.className = "block-strip__box";
       /* Less a pixel at each side, for a gap between neighbors */
       box.style.left = block.from * PX_PER_CHART_HOUR + 1 + "px";
       box.style.width = (block.to - block.from) * PX_PER_CHART_HOUR - 2 + "px";
-      var label = document.createElement("span");
+      const label = document.createElement("span");
       label.className = "block-strip__label";
       label.setAttribute("aria-hidden", "true");
       box.appendChild(label);
@@ -632,7 +632,7 @@
         label.textContent = candidate;
         return label.offsetWidth <= box.clientWidth;
       });
-      var spoken = document.createElement("span");
+      const spoken = document.createElement("span");
       spoken.className = "sr-only";
       spoken.textContent = text.spoken(block);
       box.appendChild(spoken);
@@ -644,15 +644,15 @@
   function fillAxis(el, scale) {
     el.innerHTML = "";
     if (!scale) return;
-    for (var i = 0; i < scale.ticks.length; i++) {
-      var tick = document.createElement("span");
+    for (let i = 0; i < scale.ticks.length; i++) {
+      const tick = document.createElement("span");
       tick.textContent = scale.ticks[i].label;
       tick.style.top = scale.getPixelForTick(i) + "px";
       el.appendChild(tick);
     }
   }
 
-  var LINE_PATTERNS = {
+  const LINE_PATTERNS = {
     solid: { borderDash: [], borderCapStyle: "butt" },
     dashed: { borderDash: [8, 5], borderCapStyle: "butt" },
     dotted: { borderDash: [0, 6], borderCapStyle: "round" },
@@ -719,7 +719,7 @@
   }
 
   /** Rows of the precipitation panel, by type. The type is also the row's key in index.html. */
-  var PRECIPITATION_ROWS = {
+  const PRECIPITATION_ROWS = {
     rain: { label: "Rain", colorName: "rain-coverage" },
     snow: { label: "Snow", colorName: "snow" },
     freezingRain: { label: "Freezing rain", colorName: "freezing-rain" },
@@ -728,8 +728,8 @@
 
   function buildGridCharts(pointsData, timeline) {
     /* A background refresh keeps the selected time, whose index may have moved */
-    var isRefresh = chartHours.length > 0;
-    var keepMs = isRefresh && selectedHour > 0 ? chartHours[selectedHour] : null;
+    const isRefresh = chartHours.length > 0;
+    const keepMs = isRefresh && selectedHour > 0 ? chartHours[selectedHour] : null;
     destroyGridCharts();
     chartHours = [];
 
@@ -744,11 +744,11 @@
       return false;
     }
 
-    var tz = (pointsData.properties && pointsData.properties.timeZone) || "UTC";
-    var coords = pointsData.geometry && pointsData.geometry.coordinates;
-    var lon = coords ? coords[0] : 0;
-    var lat = coords ? coords[1] : 0;
-    var hourStarts = timeline.hourStarts;
+    const tz = (pointsData.properties && pointsData.properties.timeZone) || "UTC";
+    const coords = pointsData.geometry && pointsData.geometry.coordinates;
+    const lon = coords ? coords[0] : 0;
+    const lat = coords ? coords[1] : 0;
+    const hourStarts = timeline.hourStarts;
     chartTimeZone = tz;
     hourFormatter = makeHourFormatter(tz);
 
@@ -757,18 +757,18 @@
       return false;
     }
 
-    var n = hourStarts.length;
-    var stackedEl = $("stacked-charts");
+    const n = hourStarts.length;
+    const stackedEl = $("stacked-charts");
     stackedEl.style.setProperty("--chart-plot-width", n * PX_PER_CHART_HOUR + "px");
 
-    var labelEveryH = n > 144 ? 6 : 3;
-    var hourLabels = hourStarts.map(function (ms, i) {
+    const labelEveryH = n > 144 ? 6 : 3;
+    const hourLabels = hourStarts.map(function (ms, i) {
       return i % labelEveryH === 0 ? BetterWeatherLabels.formatHour(ms, tz) : "";
     });
-    var nights = BetterWeatherChartPlugins.nightBands(hourStarts, lat, lon);
-    var dateStrip = BetterWeatherChartPlugins.createDateStripPlugin(hourStarts, tz);
-    var totals = BetterWeatherGrid.precipitationTotals(timeline);
-    var pointValueLabels = makePointValueLabelsPlugin(labelEveryH);
+    const nights = BetterWeatherChartPlugins.nightBands(hourStarts, lat, lon);
+    const dateStrip = BetterWeatherChartPlugins.createDateStripPlugin(hourStarts, tz);
+    const totals = BetterWeatherGrid.precipitationTotals(timeline);
+    const pointValueLabels = makePointValueLabelsPlugin(labelEveryH);
 
     function pointRadius(ctx) {
       return ctx.dataIndex % labelEveryH === 0 ? 3 : 0;
@@ -778,8 +778,8 @@
       el.innerHTML = "";
       el.style.top = area.top + "px";
       el.style.height = area.height + "px";
-      for (var i = 0; i < nights.length; i++) {
-        var band = document.createElement("span");
+      for (let i = 0; i < nights.length; i++) {
+        const band = document.createElement("span");
         band.style.left = nights[i].start * PX_PER_CHART_HOUR + "px";
         band.style.width = (nights[i].end - nights[i].start) * PX_PER_CHART_HOUR + "px";
         el.appendChild(band);
@@ -792,13 +792,13 @@
      * @param {object[]} [extraPlugins] - drawn under the number labels
      */
     function addChart(key, datasets, yScale, extraPlugins) {
-      var panel = $("wrap-panel-" + key);
-      var isPrecipitation = key in PRECIPITATION_ROWS;
-      var topRoom = isPrecipitation ? RING_ROOM : LABEL_ROOM;
-      var blocks = totals[key];
+      const panel = $("wrap-panel-" + key);
+      const isPrecipitation = key in PRECIPITATION_ROWS;
+      const topRoom = isPrecipitation ? RING_ROOM : LABEL_ROOM;
+      const blocks = totals[key];
       /* Makes the row taller by STRIP_ROOM, so set it before the chart is measured */
       if (isPrecipitation) panel.classList.toggle("precipitation-row--totals", !!blocks);
-      var chart = new Chart($("chart-panel-" + key), {
+      const chart = new Chart($("chart-panel-" + key), {
         type: "line",
         data: { labels: hourLabels, datasets: datasets },
         plugins: [dateStrip].concat(extraPlugins || [], pointValueLabels),
@@ -839,23 +839,23 @@
         },
       });
 
-      var plot = panel.querySelector(".chart-plot");
-      var marker = panel.querySelector(".chart-marker");
+      const plot = panel.querySelector(".chart-plot");
+      const marker = panel.querySelector(".chart-marker");
       marker.style.top = chart.chartArea.top + "px";
       marker.style.height = chart.chartArea.height + "px";
       drawNights(panel.querySelector(".chart-night"), chart.chartArea);
       fillAxis(panel.querySelector(".chart-axis"), chart.scales.y);
 
-      var legend = $("legend-panel-" + key);
+      const legend = $("legend-panel-" + key);
       legend.innerHTML = "";
-      var view = {
+      const view = {
         chart: chart,
         scroller: plot.parentNode,
         marker: marker,
         syncedLeft: null,
         strips: [],
         series: datasets.map(function (dataset) {
-          var ring = document.createElement("div");
+          const ring = document.createElement("div");
           ring.className = "chart-ring";
           plot.appendChild(ring);
           return {
@@ -867,10 +867,10 @@
         }),
       };
       if (blocks) {
-        var total = document.createElement("b");
+        const total = document.createElement("b");
         total.className = "stacked-charts__legend-value stacked-charts__legend-value--total";
         view.series[0].value.after(" ", total);
-        var strip = addBlockStrip(plot, blocks, total, totalsText(key));
+        const strip = addBlockStrip(plot, blocks, total, totalsText(key));
         strip.el.style.top = chart.chartArea.bottom + 5 + "px";
         view.strips.push(strip);
       }
@@ -879,15 +879,15 @@
 
     /** The liquid total's own row, which has no chart. */
     function addLiquidRow(blocks) {
-      var legend = $("legend-panel-liquid");
+      const legend = $("legend-panel-liquid");
       legend.innerHTML = "";
-      var value = addLegendEntry(
+      const value = addLegendEntry(
         legend,
         barSample("--text-muted"),
         "Liquid total, with snow and ice melted"
       );
       value.classList.add("stacked-charts__legend-value--total");
-      var plot = $("wrap-panel-liquid").querySelector(".chart-plot");
+      const plot = $("wrap-panel-liquid").querySelector(".chart-plot");
       chartViews.push({
         scroller: plot.parentNode,
         syncedLeft: null,
@@ -898,15 +898,15 @@
 
     /** One line per hazard, all in one scroller, with the hours below them. */
     function addHazards(rows) {
-      var lines = $("hazard-lines");
+      const lines = $("hazard-lines");
       lines.innerHTML = "";
-      var strips = rows.map(function (row) {
-        var line = document.createElement("div");
+      const strips = rows.map(function (row) {
+        const line = document.createElement("div");
         line.className = "hazard-line";
-        var name = document.createElement("p");
+        const name = document.createElement("p");
         name.className = "hazard-line__name";
         name.textContent = BetterWeatherLabels.formatHazard(row.type) + " ";
-        var value = document.createElement("b");
+        const value = document.createElement("b");
         value.className = "stacked-charts__legend-value";
         name.appendChild(value);
         line.appendChild(name);
@@ -914,20 +914,20 @@
         return addBlockStrip(line, row.blocks, value, hazardText(row.type, hourStarts));
       });
 
-      var hours = $("hazard-hours");
+      const hours = $("hazard-hours");
       hours.innerHTML = "";
       hourLabels.forEach(function (text, i) {
         if (!text) return;
-        var label = document.createElement("span");
+        const label = document.createElement("span");
         label.textContent = text;
         label.style.left = (i + 0.5) * PX_PER_CHART_HOUR + "px";
         /* As on the charts: centered, except that the ends stay inside the timeline */
-        var shift = i === 0 ? 0 : i === n - 1 ? -100 : -50;
+        const shift = i === 0 ? 0 : i === n - 1 ? -100 : -50;
         label.style.transform = "translateX(" + shift + "%)";
         hours.appendChild(label);
       });
 
-      var plot = lines.parentNode;
+      const plot = lines.parentNode;
       chartViews.push({
         scroller: plot.parentNode,
         marker: plot.querySelector(".chart-marker"),
@@ -937,26 +937,26 @@
       });
     }
 
-    var wx = timeline.weather || [];
+    const wx = timeline.weather || [];
     function wxSeries(kind) {
       return wx.map(function (w) {
         return w[kind];
       });
     }
-    var thunder = BetterWeatherGrid.thunderLine(timeline);
-    var hasThunder = hasNumericSeries(thunder);
-    var showA =
+    const thunder = BetterWeatherGrid.thunderLine(timeline);
+    const hasThunder = hasNumericSeries(thunder);
+    const showA =
       hasNumericSeries(timeline.temperatureF) ||
       hasNumericSeries(timeline.dewpointF) ||
       hasNumericSeries(timeline.windChillF);
-    var showB = hasNumericSeries(timeline.windMph) || hasNumericSeries(timeline.gustMph);
-    var showC =
+    const showB = hasNumericSeries(timeline.windMph) || hasNumericSeries(timeline.gustMph);
+    const showC =
       hasNumericSeries(timeline.relativeHumidity) ||
       hasNumericSeries(timeline.pop) ||
       hasNumericSeries(timeline.skyCover) ||
       hasThunder;
-    var types = BetterWeatherGrid.precipitationTypes(wx);
-    var hazards = BetterWeatherGrid.hazardRows(wx);
+    const types = BetterWeatherGrid.precipitationTypes(wx);
+    const hazards = BetterWeatherGrid.hazardRows(wx);
 
     setWrapVisible("wrap-panel-a", showA);
     setWrapVisible("wrap-panel-b", showB);
@@ -966,12 +966,12 @@
       "aria-label",
       "Humidity, precipitation chance" + (hasThunder ? ", sky and thunder" : " and sky") + " chart"
     );
-    var hasPrecipitationRows = types.length > 0 || !!totals.liquid;
+    const hasPrecipitationRows = types.length > 0 || !!totals.liquid;
     /* Hail is listed with the hazards, but a forecast with hail isn't dry */
-    var hasHail = hazards.some(function (row) {
+    const hasHail = hazards.some(function (row) {
       return row.type === "hail";
     });
-    var isDry = timeline.hasWeather && !hasPrecipitationRows && !hasHail;
+    const isDry = timeline.hasWeather && !hasPrecipitationRows && !hasHail;
     setWrapVisible("wrap-precipitation", hasPrecipitationRows || isDry);
     setWrapVisible("precipitation-none", isDry);
     setWrapVisible("wrap-panel-liquid", !!totals.liquid);
@@ -1008,7 +1008,7 @@
     }
 
     if (showB) {
-      var windYMax = windAxisMaxMph(timeline.windMph, timeline.gustMph);
+      const windYMax = windAxisMaxMph(timeline.windMph, timeline.gustMph);
       addChart(
         "b",
         [
@@ -1035,7 +1035,7 @@
     }
 
     if (showC) {
-      var percentages = [
+      const percentages = [
         lineSeries("Relative humidity", timeline.relativeHumidity, "humidity", "dashed", "percent", {
           tension: 0.2,
         }),
@@ -1055,8 +1055,8 @@
     }
 
     types.forEach(function (type) {
-      var row = PRECIPITATION_ROWS[type];
-      var details = wx.map(function (w) {
+      const row = PRECIPITATION_ROWS[type];
+      const details = wx.map(function (w) {
         return w.details[type];
       });
       addChart(
@@ -1070,16 +1070,16 @@
 
     chartHours = hourStarts;
     $("hour-slider").max = String(n - 1);
-    var kept = keepMs == null ? 0 : hourStarts.indexOf(keepMs);
+    const kept = keepMs == null ? 0 : hourStarts.indexOf(keepMs);
     syncScroll(chartViews[0].scroller);
     /* Leave the scroll position alone unless this is a new place or the hour is gone */
     selectHour(kept, !isRefresh || kept < 0);
     return true;
   }
 
-  var WX_SVG =
+  const WX_SVG =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">';
-  var WEATHER_ICON_HTML = {
+  const WEATHER_ICON_HTML = {
     default: WX_SVG + "<path d=\"M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z\"/></svg>",
     clear:
       WX_SVG +
@@ -1125,7 +1125,7 @@
   };
 
   function periodWeatherIconSvg(p) {
-    var k = BetterWeatherPeriodIcon.classify(p);
+    const k = BetterWeatherPeriodIcon.classify(p);
     return WEATHER_ICON_HTML[k] || WEATHER_ICON_HTML.default;
   }
 
@@ -1137,40 +1137,40 @@
 
   function renderPeriodCards(container, forecastGeo) {
     container.innerHTML = "";
-    var props = forecastGeo.properties || {};
-    var periods = props.periods || [];
-    for (var i = 0; i < periods.length; i++) {
-      var p = periods[i];
-      var card = document.createElement("article");
+    const props = forecastGeo.properties || {};
+    const periods = props.periods || [];
+    for (let i = 0; i < periods.length; i++) {
+      const p = periods[i];
+      const card = document.createElement("article");
       card.className = "period-card";
-      var isNight =
+      const isNight =
         typeof p.isDaytime === "boolean"
           ? !p.isDaytime
           : (p.name || "").toLowerCase().indexOf("night") >= 0;
       if (isNight) card.classList.add("period-card--night");
       card.setAttribute("role", "listitem");
 
-      var head = document.createElement("div");
+      const head = document.createElement("div");
       head.className = "period-card__head";
 
-      var iconWrap = document.createElement("span");
+      const iconWrap = document.createElement("span");
       iconWrap.className = "period-card__icon-wrap";
       iconWrap.setAttribute("aria-hidden", "true");
       iconWrap.innerHTML = periodWeatherIconSvg(p);
       head.appendChild(iconWrap);
 
-      var headText = document.createElement("div");
+      const headText = document.createElement("div");
       headText.className = "period-card__head-text";
 
-      var name = document.createElement("p");
+      const name = document.createElement("p");
       name.className = "period-card__name";
       name.textContent = p.name || "Period";
 
-      var tempRow = document.createElement("div");
+      const tempRow = document.createElement("div");
       tempRow.className = "period-card__temp-row";
-      var temp = document.createElement("p");
+      const temp = document.createElement("p");
       temp.className = "period-card__temp";
-      var unit = p.temperatureUnit || "F";
+      const unit = p.temperatureUnit || "F";
       temp.textContent =
         typeof p.temperature === "number"
           ? p.temperature + "°" + unit
@@ -1182,12 +1182,12 @@
       head.appendChild(headText);
       card.appendChild(head);
 
-      var short = document.createElement("p");
+      const short = document.createElement("p");
       short.className = "period-card__short";
       short.textContent = p.shortForecast || p.detailedForecast || "";
 
       /* Filled in by showRecords; there from the start so the cards don't grow */
-      var record = document.createElement("p");
+      const record = document.createElement("p");
       record.className = "period-card__record";
 
       card.appendChild(short);
@@ -1218,25 +1218,25 @@
   }
 
   /** The last records request, reused while the place and dates stay the same. */
-  var recordsKey = "";
-  var recordsPromise = null;
+  let recordsKey = "";
+  let recordsPromise = null;
 
   /** Add record highs and lows to the period cards. The forecast is fine without them. */
   function showRecords(lat, lon, gridGeo, forecastGeo) {
-    var periods = (forecastGeo.properties || {}).periods || [];
-    var section = $("section-periods");
-    var source = $("records-source");
-    var lines = $("period-strip").querySelectorAll(".period-card__record");
-    var elevation = (gridGeo.properties || {}).elevation;
-    var hasMeters = elevation && typeof elevation.value === "number";
-    var place = { lat: lat, lon: lon, feet: hasMeters ? elevation.value * 3.28084 : null };
+    const periods = (forecastGeo.properties || {}).periods || [];
+    const section = $("section-periods");
+    const source = $("records-source");
+    const lines = $("period-strip").querySelectorAll(".period-card__record");
+    const elevation = (gridGeo.properties || {}).elevation;
+    const hasMeters = elevation && typeof elevation.value === "number";
+    const place = { lat: lat, lon: lon, feet: hasMeters ? elevation.value * 3.28084 : null };
 
     /* The last period's date changes once a day, when the forecast adds a new date */
-    var last = periods[periods.length - 1];
-    var key = [lat, lon, last && last.endTime.slice(0, 10)].join();
-    var isNew = key !== recordsKey;
+    const last = periods[periods.length - 1];
+    const key = [lat, lon, last && last.endTime.slice(0, 10)].join();
+    const isNew = key !== recordsKey;
     /* A refresh reuses records that have loaded, so it has nothing to animate */
-    var isWaiting = isNew || section.classList.contains("records-loading");
+    const isWaiting = isNew || section.classList.contains("records-loading");
 
     function show(records, isFadingIn) {
       function setText(el, text) {
@@ -1245,7 +1245,7 @@
         el.classList.toggle("records-fade-in", isFadingIn);
       }
       periods.forEach(function (period, i) {
-        var record = BetterWeatherRecords.describe(period, records);
+        const record = BetterWeatherRecords.describe(period, records);
         setText(lines[i], record ? record.text : "");
         lines[i].classList.toggle("period-card__record--near", !!record && record.near);
       });
@@ -1253,15 +1253,15 @@
     }
 
     if (isNew) source.textContent = "";
-    var storage = recordsStorage();
-    var saved = BetterWeatherRecords.loadSaved(place, periods, storage);
+    const storage = recordsStorage();
+    const saved = BetterWeatherRecords.loadSaved(place, periods, storage);
     if (saved) show(saved, false);
     if (isNew) {
       section.classList.add("records-loading");
       recordsKey = key;
       recordsPromise = BetterWeatherRecords.load(acisRequest, place, periods, storage);
     }
-    var promise = recordsPromise;
+    const promise = recordsPromise;
     promise
       .then(function (records) {
         if (key === recordsKey && records) show(records, isWaiting);
@@ -1277,24 +1277,24 @@
   }
 
   function updateLocationReadout(pointsData) {
-    var props = pointsData.properties || {};
-    var rel = props.relativeLocation;
-    var city = "";
-    var state = "";
+    const props = pointsData.properties || {};
+    const rel = props.relativeLocation;
+    let city = "";
+    let state = "";
     if (rel && rel.properties) {
       city = rel.properties.city || "";
       state = rel.properties.state || "";
     }
-    var line = [city, state].filter(Boolean).join(", ") || "Forecast loaded";
-    var el = $("location-summary");
+    const line = [city, state].filter(Boolean).join(", ") || "Forecast loaded";
+    const el = $("location-summary");
     if (el) el.textContent = line;
-    var heroRead = $("location-readout-hero");
+    const heroRead = $("location-readout-hero");
     if (heroRead) heroRead.textContent = line;
   }
 
   function showSections(show) {
-    var chart = $("section-chart");
-    var periods = $("section-periods");
+    const chart = $("section-chart");
+    const periods = $("section-periods");
     if (chart) chart.hidden = !show;
     if (periods) periods.hidden = !show;
   }
@@ -1304,9 +1304,9 @@
   }
 
   function setChartLoadingUi(loading) {
-    var secChart = $("section-chart");
-    var skel = $("chart-skeleton");
-    var well = $("chart-well");
+    const secChart = $("section-chart");
+    const skel = $("chart-skeleton");
+    const well = $("chart-well");
     if (loading) {
       if (secChart) secChart.hidden = false;
       if (skel) skel.hidden = false;
@@ -1317,12 +1317,12 @@
   }
 
   function setDiscussionVisible(vis) {
-    var sec = $("section-discussion");
+    const sec = $("section-discussion");
     if (sec) sec.hidden = !vis;
   }
 
   function setDiscussionStatus(message, kind) {
-    var el = $("discussion-status");
+    const el = $("discussion-status");
     if (!el) return;
     if (!message) {
       el.hidden = true;
@@ -1340,9 +1340,9 @@
   }
 
   function clearDiscussionUi() {
-    var meta = $("discussion-meta");
-    var secs = $("discussion-sections");
-    var raw = $("discussion-raw");
+    const meta = $("discussion-meta");
+    const secs = $("discussion-sections");
+    const raw = $("discussion-raw");
     if (meta) meta.hidden = true;
     if (secs) {
       secs.hidden = true;
@@ -1356,12 +1356,12 @@
   }
 
   function wfoFromPoints(pointsData) {
-    var props = (pointsData && pointsData.properties) || {};
-    var cwa = props.cwa;
+    const props = (pointsData && pointsData.properties) || {};
+    const cwa = props.cwa;
     if (cwa && typeof cwa === "string") return cwa.toUpperCase();
-    var fo = props.forecastOffice;
+    const fo = props.forecastOffice;
     if (fo && typeof fo === "string") {
-      var m = fo.match(/\/offices\/([A-Z0-9]{3,4})\/?$/i);
+      const m = fo.match(/\/offices\/([A-Z0-9]{3,4})\/?$/i);
       if (m && m[1]) return String(m[1]).toUpperCase();
     }
     return "";
@@ -1370,7 +1370,7 @@
   /** NWS /products/{id} returns flat JSON-LD; grid GeoJSON uses properties. */
   function afdProductFields(afdProduct) {
     if (!afdProduct) return {};
-    var nested = afdProduct.properties;
+    const nested = afdProduct.properties;
     if (nested && typeof nested === "object" && (nested.productText || nested.issuanceTime)) {
       return nested;
     }
@@ -1380,7 +1380,7 @@
   /** Discussion text comes from outside, so it is only ever added as text. */
   function renderDiscussionText(container, text) {
     container.textContent = "";
-    var list = null;
+    let list = null;
     BetterWeatherDiscussion.parse(text).forEach(function (block) {
       if (block.type === "bullet") {
         if (!list) {
@@ -1388,12 +1388,12 @@
           list.className = "discussion-list";
           container.appendChild(list);
         }
-        var item = document.createElement("li");
+        const item = document.createElement("li");
         item.style.setProperty("--level", block.level);
-        var marker = document.createElement("span");
+        const marker = document.createElement("span");
         marker.className = "discussion-list__marker";
         marker.textContent = block.marker + " ";
-        var itemText = document.createElement("span");
+        const itemText = document.createElement("span");
         itemText.textContent = block.text;
         item.appendChild(marker);
         item.appendChild(itemText);
@@ -1401,8 +1401,8 @@
         return;
       }
       list = null;
-      var isTable = block.type === "preformatted";
-      var el = document.createElement(isTable ? "pre" : "p");
+      const isTable = block.type === "preformatted";
+      const el = document.createElement(isTable ? "pre" : "p");
       el.textContent = block.text;
       /* Lets the keyboard scroll a wide table */
       if (isTable) el.tabIndex = 0;
@@ -1411,41 +1411,41 @@
   }
 
   function renderAfd(pointsData, afdProduct) {
-    var sec = $("section-discussion");
+    const sec = $("section-discussion");
     if (!sec) return;
 
-    var meta = $("discussion-meta");
-    var sectionsEl = $("discussion-sections");
-    var rawEl = $("discussion-raw");
+    const meta = $("discussion-meta");
+    const sectionsEl = $("discussion-sections");
+    const rawEl = $("discussion-raw");
 
-    var fields = afdProductFields(afdProduct);
-    var issued = fields.issuanceTime || fields.issueTime || "";
-    var text = fields.productText || "";
+    const fields = afdProductFields(afdProduct);
+    const issued = fields.issuanceTime || fields.issueTime || "";
+    const text = fields.productText || "";
 
-    var wfo = wfoFromPoints(pointsData) || fields.office || fields.issuingOffice || "";
-    var metaParts = [wfo, issued && "Issued " + formatShortTime(issued)].filter(Boolean);
+    const wfo = wfoFromPoints(pointsData) || fields.office || fields.issuingOffice || "";
+    const metaParts = [wfo, issued && "Issued " + formatShortTime(issued)].filter(Boolean);
     if (meta) {
       meta.textContent = metaParts.join(" · ");
       meta.hidden = !metaParts.length;
     }
 
-    var sections = BetterWeatherDiscussion.parseSections(text);
+    const sections = BetterWeatherDiscussion.parseSections(text);
     if (sectionsEl) sectionsEl.innerHTML = "";
 
     if (sections && sections.length && sectionsEl) {
-      for (var i = 0; i < sections.length; i++) {
-        var s = sections[i];
-        var details = document.createElement("details");
+      for (let i = 0; i < sections.length; i++) {
+        const s = sections[i];
+        const details = document.createElement("details");
         details.className = "discussion-section";
         if (i < 2) details.open = true;
 
-        var summary = document.createElement("summary");
+        const summary = document.createElement("summary");
 
-        var t = document.createElement("span");
+        const t = document.createElement("span");
         t.className = "discussion-section__title";
         t.textContent = s.title;
 
-        var hint = document.createElement("span");
+        const hint = document.createElement("span");
         hint.className = "discussion-section__hint";
         hint.textContent = i < 2 ? "Hide" : "Show";
 
@@ -1453,13 +1453,13 @@
         summary.appendChild(hint);
 
         details.addEventListener("toggle", function (e) {
-          var d = e.currentTarget;
+          const d = e.currentTarget;
           if (!d) return;
-          var sm = d.querySelector("summary .discussion-section__hint");
+          const sm = d.querySelector("summary .discussion-section__hint");
           if (sm) sm.textContent = d.open ? "Hide" : "Show";
         });
 
-        var body = document.createElement("div");
+        const body = document.createElement("div");
         body.className = "discussion-section__body discussion-text";
         renderDiscussionText(body, s.body);
 
@@ -1484,56 +1484,56 @@
   }
 
   function loadAfdForPoints(pointsData) {
-    var wfo = wfoFromPoints(pointsData);
+    const wfo = wfoFromPoints(pointsData);
     if (!wfo) return Promise.reject(new Error("No forecast office found for this location"));
 
-    var listUrl =
+    const listUrl =
       "https://api.weather.gov/products/types/AFD/locations/" +
       encodeURIComponent(wfo);
 
     return apiNws(listUrl).then(function (listData) {
-      var graph = (listData && listData["@graph"]) || (listData && listData.graph) || [];
+      const graph = (listData && listData["@graph"]) || (listData && listData.graph) || [];
       if (!graph || !graph.length) throw new Error("No AFD products found for this office");
 
-      var best = null;
-      for (var i = 0; i < graph.length; i++) {
-        var it = graph[i] || {};
-        var t = it.issuanceTime || it.issueTime || "";
-        var d = t ? new Date(t) : null;
-        var ms = d && !isNaN(d.getTime()) ? d.getTime() : 0;
+      let best = null;
+      for (let i = 0; i < graph.length; i++) {
+        const it = graph[i] || {};
+        const t = it.issuanceTime || it.issueTime || "";
+        const d = t ? new Date(t) : null;
+        const ms = d && !isNaN(d.getTime()) ? d.getTime() : 0;
         if (!best || ms > best.ms) {
-          var idAny = it.id || it["@id"] || "";
+          const idAny = it.id || it["@id"] || "";
           best = { ms: ms, idAny: idAny, issuanceTime: t };
         }
       }
       if (!best || !best.idAny) throw new Error("Could not determine latest AFD product id");
 
-      var idStr = String(best.idAny);
-      var m = idStr.match(/\/products\/([^/?#]+)(?:[?#].*)?$/);
-      var productId = m && m[1] ? m[1] : idStr;
-      var productUrl = "https://api.weather.gov/products/" + encodeURIComponent(productId);
+      const idStr = String(best.idAny);
+      const m = idStr.match(/\/products\/([^/?#]+)(?:[?#].*)?$/);
+      const productId = m && m[1] ? m[1] : idStr;
+      const productUrl = "https://api.weather.gov/products/" + encodeURIComponent(productId);
       return apiNws(productUrl);
     });
   }
 
   function loadForecast(lat, lon, options) {
     options = options || {};
-    var isBackground = !!options.background;
+    const isBackground = !!options.background;
 
     lat = roundCoord(lat);
     lon = roundCoord(lon);
     activeLat = lat;
     activeLon = lon;
     forecastLoadInFlight = true;
-    var thisLoad = ++latestLoad;
+    const thisLoad = ++latestLoad;
     function isOutdated() {
       return thisLoad !== latestLoad;
     }
 
-    var mainEl = $("main");
+    const mainEl = $("main");
     if (mainEl) mainEl.setAttribute("aria-busy", "true");
 
-    var secPeriods = $("section-periods");
+    const secPeriods = $("section-periods");
     if (isBackground) {
       setStatus("status-banner", "Updating forecast…", "loading");
     } else {
@@ -1552,9 +1552,9 @@
       .then(function (pointsData) {
         if (isOutdated()) return null;
         updateLocationReadout(pointsData);
-        var props = pointsData.properties || {};
-        var gridUrl = props.forecastGridData;
-        var forecastUrl = props.forecast;
+        const props = pointsData.properties || {};
+        const gridUrl = props.forecastGridData;
+        const forecastUrl = props.forecast;
         if (!gridUrl || !forecastUrl) {
           throw new Error("Missing forecastGridData or forecast URL in NWS response");
         }
@@ -1571,9 +1571,9 @@
               (err && err.message) || "Could not load forecast discussion.",
               "error"
             );
-            var meta = $("discussion-meta");
-            var secs = $("discussion-sections");
-            var raw = $("discussion-raw");
+            const meta = $("discussion-meta");
+            const secs = $("discussion-sections");
+            const raw = $("discussion-raw");
             if (meta) meta.hidden = true;
             if (secs) secs.hidden = true;
             if (raw) raw.hidden = true;
@@ -1585,24 +1585,24 @@
         if (isOutdated()) return;
         if (!isBackground) tryCloseLocationDialog();
 
-        var gridGeo = results[0];
-        var forecastGeo = results[1];
-        var pointsData = results[2];
+        const gridGeo = results[0];
+        const forecastGeo = results[1];
+        const pointsData = results[2];
 
-        var timeline = BetterWeatherGrid.buildHourlyTimeline(gridGeo);
+        const timeline = BetterWeatherGrid.buildHourlyTimeline(gridGeo);
 
-        var well = $("chart-well");
-        var secChart = $("section-chart");
+        const well = $("chart-well");
+        const secChart = $("section-chart");
         /* Visible before building: the charts are measured as they are built */
         if (secChart) secChart.hidden = false;
         if (well) well.hidden = false;
         setChartLoadingUi(false);
 
-        var chartsOk = buildGridCharts(pointsData, timeline);
+        const chartsOk = buildGridCharts(pointsData, timeline);
 
-        var sub = $("chart-subtitle");
+        const sub = $("chart-subtitle");
         if (sub) {
-          var u = timeline.updateTime || pointsData.properties.updateTime;
+          const u = timeline.updateTime || pointsData.properties.updateTime;
           sub.textContent = u
             ? "Forecast updated " + formatShortTime(u)
             : "From NWS forecastGridData";
@@ -1642,7 +1642,7 @@
         tryCloseLocationDialog();
         destroyGridCharts();
         setChartLoadingUi(false);
-        var well = $("chart-well");
+        const well = $("chart-well");
         if (well) well.hidden = true;
         showSections(false);
         setDiscussionVisible(false);
@@ -1691,11 +1691,11 @@
 
   function onSubmitPlace(e) {
     e.preventDefault();
-    var form = e.currentTarget;
-    var place = readPlaceFromForm(form);
-    var zip = place.zip;
-    var city = place.city;
-    var state = place.state;
+    const form = e.currentTarget;
+    const place = readPlaceFromForm(form);
+    const zip = place.zip;
+    const city = place.city;
+    const state = place.state;
 
     function reject(message, name) {
       showStatus(message, "error");
@@ -1756,29 +1756,29 @@
   }
 
   function init() {
-    var btn = $("btn-geolocate");
-    var form = $("form-place");
+    const btn = $("btn-geolocate");
+    const form = $("form-place");
     if (btn) btn.addEventListener("click", onGeolocate);
     if (form) form.addEventListener("submit", onSubmitPlace);
 
-    var btnHero = $("btn-geolocate-hero");
-    var formHero = $("form-place-hero");
+    const btnHero = $("btn-geolocate-hero");
+    const formHero = $("form-place-hero");
     if (btnHero) btnHero.addEventListener("click", onGeolocate);
     if (formHero) formHero.addEventListener("submit", onSubmitPlace);
 
-    var dlg = $("location-dialog");
-    var changeBtn = $("btn-change-location");
+    const dlg = $("location-dialog");
+    const changeBtn = $("btn-change-location");
     if (changeBtn && dlg && typeof dlg.showModal === "function") {
       changeBtn.addEventListener("click", function () {
         dlg.showModal();
-        var zip = $("input-zip");
+        const zip = $("input-zip");
         if (zip) zip.focus();
       });
       $("btn-close-location").addEventListener("click", tryCloseLocationDialog);
       dlg.addEventListener("close", onLocationDialogClose);
       /* Outside the dialog's content is its backdrop. The press must start there too,
          so that dragging to select text in a field doesn't close it. */
-      var pressedOutside = false;
+      let pressedOutside = false;
       dlg.addEventListener("pointerdown", function (e) {
         pressedOutside = e.target === dlg;
       });
@@ -1791,7 +1791,7 @@
     BetterWeatherTheme.onChange(recolorGridCharts);
     initHourSelection();
 
-    var saved = loadSavedLocation();
+    const saved = loadSavedLocation();
     if (saved) {
       lastPlaceInputs = {
         zip: saved.zip || "",

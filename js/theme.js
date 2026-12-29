@@ -5,7 +5,7 @@
 (function (global) {
   "use strict";
 
-  var cache = {};
+  let cache = {};
 
   /** Active value of a custom property, e.g. color("--card"). */
   function color(name) {
