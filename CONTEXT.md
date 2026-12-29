@@ -19,3 +19,16 @@ _Avoid_: Background load, reload
 **Section**:
 A part of the page that gets its own data and can load or fail without the others: At a glance, the hourly charts and the forecast discussion.
 _Avoid_: Using "section" alone for a part of the discussion's text; say "discussion heading"
+
+**Period**:
+A day or night in the weather service's forecast, shown as one card in At a glance.
+
+**Record**:
+The highest high or lowest low measured on that date at the station.
+
+**Average**:
+The usual high or low for that date at the station, based on 1991–2020.
+_Avoid_: Normal, which can sound like a judgment about the weather
+
+**Station**:
+The weather station, or official climate site, that a location's records and averages come from.
