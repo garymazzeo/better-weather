@@ -197,8 +197,38 @@ body {
   padding: 1.25rem 1.25rem 1.35rem;
 }
 
+.location-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+}
+
+/* The negative margin lines the icon up with the edge of the text below */
+.location-dialog__close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -0.5rem -0.75rem -0.5rem 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.location-dialog__close:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.location-dialog__close:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
 .location-dialog__title {
-  margin: 0 0 1rem;
+  margin: 0;
   font-size: 1.1rem;
   font-weight: 600;
 }
@@ -464,6 +494,10 @@ body {
 .place-form input[name="state"] {
   width: 3.25rem;
   text-transform: uppercase;
+}
+
+.place-form input[aria-invalid="true"] {
+  border-color: var(--danger-text);
 }
 
 .place-form input:focus-visible {
