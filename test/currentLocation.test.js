@@ -409,3 +409,65 @@ test("a new location cancels requests from before a failed refresh too", async (
   await page.answer("records", "1901");
   assert.equal(page.log.at(-1), "load 41.88");
 });
+
+test("coming back requests again only what failed, if it asks for that", async () => {
+  const part = (name, log, extra) => ({
+    get: (request) => request(name),
+    show: (data) => log.push(`${name}: ${data}`),
+    fail: (err) => log.push(`no ${name}: ${err.message}`),
+    ...extra,
+  });
+  const sections = (log) => [
+    section("sky", log, {
+      show(data, load) {
+        log.push(`sky: ${data}`);
+        load.getMore(part("records", log, { retryOnReturn: true }));
+        load.getMore(part("map", log));
+      },
+    }),
+  ];
+  const page = open({ sections });
+  await page.answer("points.php", { id: "DTX" });
+  await page.answer("sky/DTX", "clear");
+  page.locations.refreshIfNeeded();
+  assert.equal(page.pending.length, 2, "not while they load");
+  await page.answer("map", { error: "Down" }, false);
+
+  for (let i = 0; i < 2; i++) {
+    await page.answer("records", { error: "Down" }, false);
+    assert.equal(page.log.at(-1), "no records: Down");
+    page.locations.refreshIfNeeded();
+    page.locations.refreshIfNeeded();
+    assert.deepEqual(page.pending.map(({ url }) => url), ["records"]);
+  }
+  await page.answer("records", "1901");
+  assert.equal(page.log.at(-1), "records: 1901");
+  page.locations.refreshIfNeeded();
+  assert.equal(page.pending.length, 0, "not once it worked");
+});
+
+test("what failed for the last location isn't requested again for a new one", async () => {
+  const sections = (log) => [
+    section("sky", log, {
+      show(data, load) {
+        load.getMore({
+          retryOnReturn: true,
+          get: (request) => request(`records/${load.points.id}`),
+          show: () => {},
+          fail: () => {},
+        });
+      },
+    }),
+  ];
+  const page = open({ sections });
+  await page.answer("points.php", { id: "DTX" });
+  await page.answer("sky/DTX", "clear");
+  await page.answer("records/DTX", { error: "Down" }, false);
+  page.locations.choose({ zip: "60601" }, notExpected);
+  await page.answer("geocode.php", CHICAGO);
+  await page.answer("points.php", { id: "LOT" });
+  await page.answer("sky/LOT", "cloudy");
+  await page.answer("records/LOT", "1901");
+  page.locations.refreshIfNeeded();
+  assert.equal(page.pending.length, 0);
+});
