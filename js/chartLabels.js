@@ -57,6 +57,58 @@
     return detail ? text + ", " + DETAIL_WORDS[detail] : text;
   }
 
+  /** Precipitation and thunder in a sentence, in the order they are said. */
+  const SPOKEN_TYPES = {
+    rain: "rain",
+    snow: "snow",
+    freezingRain: "freezing rain",
+    sleet: "sleet",
+    thunder: "thunder",
+  };
+
+  /** Level from BetterWeatherGrid as words, such as "chance of rain" or "snow likely". */
+  function spokenLikelihood(name, level) {
+    if (level === 4) return name;
+    return level === 3 ? name + " likely" : coverageWord(level).toLowerCase() + " of " + name;
+  }
+
+  /** NWS words for the percentage of the sky that clouds cover. */
+  function skyWords(percent) {
+    if (percent <= 5) return "clear";
+    if (percent <= 25) return "mostly clear";
+    if (percent <= 50) return "partly cloudy";
+    return percent <= 87 ? "mostly cloudy" : "cloudy";
+  }
+
+  /**
+   * An hour's main weather for screen readers, such as "28°, snow likely, 62% chance of
+   * precipitation, wind 12 mph". Leaves out what isn't known.
+   * @param {object} timeline - from BetterWeatherGrid.buildHourlyTimeline
+   */
+  function describeHour(timeline, index) {
+    const temperature = timeline.temperatureF[index];
+    const sky = timeline.skyCover[index];
+    const chance = timeline.pop[index];
+    const wind = timeline.windMph[index];
+    const weather = timeline.weather[index];
+    const parts = [];
+    if (!isMissing(temperature)) parts.push(formatValue("temperature", temperature));
+    const types = Object.keys(SPOKEN_TYPES).filter(function (type) {
+      return weather[type] > 0;
+    });
+    types.forEach(function (type) {
+      parts.push(spokenLikelihood(SPOKEN_TYPES[type], weather[type]));
+    });
+    if (!types.length && !isMissing(sky)) parts.push(skyWords(sky));
+    Object.keys(weather.hazards).forEach(function (type) {
+      const isInStorms = weather.hazards[type] in STORM_HAIL;
+      parts.push(nwsName(type).toLowerCase() + (isInStorms ? " in any storms" : ""));
+    });
+    if (chance > 0) parts.push(formatValue("percent", chance) + " chance of precipitation");
+    if (!isMissing(wind)) parts.push("wind " + formatValue("speed", wind));
+    return parts.join(", ");
+  }
+
   /** Text beside a point, or "" for no label. */
   function formatLabel(format, v) {
     const f = FORMATS[format];
@@ -194,6 +246,7 @@
 
   global.BetterWeatherLabels = {
     formatValue: formatValue,
+    describeHour: describeHour,
     formatLabel: formatLabel,
     legendWidth: legendWidth,
     formatHour: formatHour,

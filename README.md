@@ -5,7 +5,7 @@ Minimal static front-end (HTML/CSS/vanilla JavaScript) with **Chart.js**, backed
 ## Requirements
 
 - **PHP 8+** with the **curl** extension (`php -m | grep curl`)
-- **Node.js** (optional, only to run the tests and lint, or to install or update Chart.js into `js/vendor/`)
+- **Node.js** (optional, only to run the tests and lint, or to install or update Chart.js, SunCalc and the font, which `npm install` copies into `js/vendor/` and `fonts/`)
 
 ## Local development
 
@@ -26,8 +26,8 @@ Run `npm run lint` to check the scripts in `js/`. It rejects `var`, and `let` wh
 
 ## Deployment
 
-Build is the repo itself: deploy `index.html`, `css/`, `js/` (including `js/vendor/chart.umd.min.js`), and `api/*.php` (including `geocode.php` for ZIP/city lookup) to a host that runs PHP (Apache, nginx + php-fpm, etc.) with the document root pointing at this tree.
+Build is the repo itself: deploy `index.html`, `icon.svg`, `icon.png`, `css/`, `fonts/`, `js/` (including `js/vendor/chart.umd.min.js`), and `api/*.php` (including `geocode.php` for ZIP/city lookup) to a host that runs PHP (Apache, nginx + php-fpm, etc.) with the document root pointing at this tree.
 
 ## License
 
-ISC (see `package.json`).
+ISC (see `package.json`). The Outfit font in `fonts/` has its own license, `fonts/OFL.txt`.

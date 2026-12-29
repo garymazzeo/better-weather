@@ -4,7 +4,7 @@
   "description": "NWS weather UI (static HTML + PHP proxy + Chart.js)",
   "scripts": {
     "test": "node --test",
-    "vendor": "cp node_modules/chart.js/dist/chart.umd.min.js js/vendor/ && cp node_modules/suncalc/suncalc.js js/vendor/suncalc.js",
+    "vendor": "cp node_modules/chart.js/dist/chart.umd.min.js js/vendor/ && cp node_modules/suncalc/suncalc.js js/vendor/suncalc.js && mkdir -p fonts && cp node_modules/@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2 fonts/ && cp node_modules/@fontsource-variable/outfit/LICENSE fonts/OFL.txt",
     "postinstall": "npm run vendor",
     "serve": "php -S 127.0.0.1:8080 -t .",
     "lint": "eslint js"
@@ -22,6 +22,7 @@
   },
   "homepage": "https://github.com/garymazzeo/better-weather#readme",
   "dependencies": {
+    "@fontsource-variable/outfit": "^6.0.0",
     "chart.js": "^4.5.1",
     "suncalc": "^1.9.0"
   },

@@ -9,11 +9,14 @@
       name="description"
       content="Seven-day National Weather Service forecast with grid charts."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="icon" href="icon.png" sizes="48x48" type="image/png" />
+    <link rel="icon" href="icon.svg" sizes="any" type="image/svg+xml" />
     <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="fonts/outfit-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
     <link rel="stylesheet" href="css/styles.css" />
   </head>
@@ -59,37 +62,40 @@
           <span class="location-dialog__or" aria-hidden="true">or</span>
         </div>
         <form class="place-form" id="form-place" novalidate>
-          <label class="sr-only" for="input-zip">ZIP code</label>
-          <input
-            id="input-zip"
-            name="zip"
-            type="text"
-            inputmode="numeric"
-            placeholder="ZIP code"
-            autocomplete="postal-code"
-            maxlength="10"
-            aria-describedby="place-hint"
-          />
+          <div class="place-form__field">
+            <label for="input-zip">ZIP code</label>
+            <input
+              id="input-zip"
+              name="zip"
+              type="text"
+              inputmode="numeric"
+              autocomplete="postal-code"
+              maxlength="10"
+              aria-describedby="place-hint"
+            />
+          </div>
           <span class="place-form__or" aria-hidden="true">or</span>
-          <label class="sr-only" for="input-city">City</label>
-          <input
-            id="input-city"
-            name="city"
-            type="text"
-            placeholder="City"
-            autocomplete="address-level2"
-          />
-          <label class="sr-only" for="input-state">State</label>
-          <input
-            id="input-state"
-            name="state"
-            type="text"
-            placeholder="ST"
-            autocomplete="address-level1"
-            maxlength="2"
-            autocapitalize="characters"
-            spellcheck="false"
-          />
+          <div class="place-form__field">
+            <label for="input-city">City</label>
+            <input
+              id="input-city"
+              name="city"
+              type="text"
+              autocomplete="address-level2"
+            />
+          </div>
+          <div class="place-form__field">
+            <label for="input-state">State</label>
+            <input
+              id="input-state"
+              name="state"
+              type="text"
+              autocomplete="address-level1"
+              maxlength="2"
+              autocapitalize="characters"
+              spellcheck="false"
+            />
+          </div>
           <button type="submit" class="btn btn--secondary" id="btn-load-place">Load forecast</button>
         </form>
         <p id="place-hint" class="hint">
@@ -120,37 +126,40 @@
           </button>
           <span class="location-actions__or" aria-hidden="true">or</span>
           <form class="place-form" id="form-place-hero" novalidate>
-            <label class="sr-only" for="input-zip-hero">ZIP code</label>
-            <input
-              id="input-zip-hero"
-              name="zip"
-              type="text"
-              inputmode="numeric"
-              placeholder="ZIP code"
-              autocomplete="postal-code"
-              maxlength="10"
-              aria-describedby="place-hint-hero"
-            />
+            <div class="place-form__field">
+              <label for="input-zip-hero">ZIP code</label>
+              <input
+                id="input-zip-hero"
+                name="zip"
+                type="text"
+                inputmode="numeric"
+                autocomplete="postal-code"
+                maxlength="10"
+                aria-describedby="place-hint-hero"
+              />
+            </div>
             <span class="place-form__or" aria-hidden="true">or</span>
-            <label class="sr-only" for="input-city-hero">City</label>
-            <input
-              id="input-city-hero"
-              name="city"
-              type="text"
-              placeholder="City"
-              autocomplete="address-level2"
-            />
-            <label class="sr-only" for="input-state-hero">State</label>
-            <input
-              id="input-state-hero"
-              name="state"
-              type="text"
-              placeholder="ST"
-              autocomplete="address-level1"
-              maxlength="2"
-              autocapitalize="characters"
-              spellcheck="false"
-            />
+            <div class="place-form__field">
+              <label for="input-city-hero">City</label>
+              <input
+                id="input-city-hero"
+                name="city"
+                type="text"
+                autocomplete="address-level2"
+              />
+            </div>
+            <div class="place-form__field">
+              <label for="input-state-hero">State</label>
+              <input
+                id="input-state-hero"
+                name="state"
+                type="text"
+                autocomplete="address-level1"
+                maxlength="2"
+                autocapitalize="characters"
+                spellcheck="false"
+              />
+            </div>
             <button type="submit" class="btn btn--secondary" id="btn-load-place-hero">
               Load forecast
             </button>
@@ -171,7 +180,13 @@
       >
         <h2 id="periods-heading" class="panel__title">At a glance</h2>
         <p class="panel__sub">12-hour periods · scroll horizontally</p>
-        <div class="period-strip" id="period-strip" role="list"></div>
+        <div
+          class="period-strip"
+          id="period-strip"
+          role="list"
+          tabindex="0"
+          aria-labelledby="periods-heading"
+        ></div>
         <p class="records-source" id="records-source"></p>
       </section>
 

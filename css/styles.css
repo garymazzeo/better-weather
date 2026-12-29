@@ -1,5 +1,14 @@
 /* Better Weather — light and dark themes, single-level cards, scroll affordances */
 
+/* Every weight in one file. index.html preloads it, so the paths must match. */
+@font-face {
+  font-family: "Outfit";
+  src: url("../fonts/outfit-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Light is the default; dark overrides the same names below. js/theme.js reads
    these for the charts, so chart colors belong here too. */
 :root {
@@ -8,6 +17,7 @@
   --card: #ffffff;
   --night: #e6ecf4;
   --border: #ccd6e1;
+  --field-border: #7a8898;
   --text: #14212e;
   --text-muted: #4b5c6e;
   --text-faint: #5d6c7c;
@@ -45,6 +55,7 @@
     --card: #18222d;
     --night: #111922;
     --border: #304050;
+    --field-border: #6b7d90;
     --text: #edf2f7;
     --text-muted: #a9b7c6;
     --text-faint: #8494a5;
@@ -447,23 +458,32 @@ body {
 .location-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.75rem 1rem;
-}
-
-.location-actions__or {
-  color: var(--text-muted);
-  font-size: 0.85rem;
 }
 
 .place-form {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.5rem;
 }
 
+.place-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.place-form__field label {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+/* In line with the text in the fields, not their labels */
+.location-actions__or,
 .place-form__or {
+  padding-bottom: 0.7rem;
   color: var(--text-muted);
   font-size: 0.85rem;
 }
@@ -471,16 +491,17 @@ body {
 .place-form input {
   max-width: 100%;
   padding: 0.55rem 0.65rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 8px;
   background: var(--bg);
   color: var(--text);
   font: inherit;
 }
 
-.place-form input::placeholder {
+/* While a place loads. Not faded, to keep the outline's contrast. */
+.place-form input:read-only {
   color: var(--text-muted);
-  opacity: 1;
+  cursor: not-allowed;
 }
 
 .place-form input[name="zip"] {
@@ -520,11 +541,11 @@ body {
   outline-offset: 2px;
 }
 
-.btn:active:not(:disabled) {
+.btn:active:not([aria-disabled="true"]) {
   transform: scale(0.98);
 }
 
-.btn:disabled {
+.btn[aria-disabled="true"] {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -534,7 +555,7 @@ body {
   color: var(--on-accent);
 }
 
-.btn--primary:hover:not(:disabled) {
+.btn--primary:hover:not([aria-disabled="true"]) {
   filter: brightness(1.08);
 }
 
@@ -544,7 +565,7 @@ body {
   border: 1px solid var(--border);
 }
 
-.btn--secondary:hover:not(:disabled) {
+.btn--secondary:hover:not([aria-disabled="true"]) {
   background: var(--accent-soft);
   border-color: var(--accent-muted);
 }

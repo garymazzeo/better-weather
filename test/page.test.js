@@ -1,0 +1,163 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { openPage, points, list } = require("./helpers/page.js");
+
+const HOURS = "2026-12-29T15:00:00+00:00/PT6H";
+const GRID = {
+  properties: {
+    temperature: { values: [{ validTime: HOURS, value: 0 }] },
+    skyCover: { values: [{ validTime: HOURS, value: 100 }] },
+  },
+};
+const PERIODS = { properties: { periods: [] } };
+
+function product(...titles) {
+  const sections = titles.map((title) => `.${title}...\nText of ${title}.\n\n&&\n`);
+  return { issuingOffice: "DTX", productText: sections.join("\n") + "\n$$\n" };
+}
+
+async function answerForecast(page) {
+  await page.answer("points.php", points("DTX", "Ann Arbor"));
+  await page.answer("gridpoints/DTX/1,1/forecast", PERIODS);
+  await page.answer("gridpoints/DTX/1,1", GRID);
+}
+
+async function answerDiscussion(page, id, ...titles) {
+  await page.answer("locations/DTX", list(id));
+  await page.answer("products/" + id, product(...titles));
+}
+
+const sections = (page) => page.get("discussion-sections").children;
+const isOpen = (page) => sections(page).map((details) => !!details.open);
+
+test("the hour slider says the weather with the time", async () => {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page);
+  const slider = page.get("hour-slider");
+  slider.value = "2";
+  slider.fire("input");
+  assert.match(slider.getAttribute("aria-valuetext"), /5 PM: 32°, cloudy$/);
+  assert.match(page.get("hour-when").textContent, /5 PM$/);
+});
+
+test("the page title includes the place", async () => {
+  const page = openPage({ hasModules: true });
+  await page.answer("points.php", points("DTX", "Ann Arbor"));
+  assert.equal(page.document.title, "Ann Arbor — Better Weather");
+});
+
+test("a short time away doesn't reload the forecast, but a longer one does", async () => {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM");
+  page.returnAfter(5);
+  assert.equal(page.requestCount(), 0);
+  page.returnAfter(6);
+  assert.equal(page.requestCount(), 1);
+});
+
+test("a forecast that failed is requested again after a short time", async () => {
+  const page = openPage({ hasModules: true });
+  await page.answer("points.php", { error: "Unavailable" }, false);
+  page.returnAfter(1);
+  assert.equal(page.requestCount(), 1);
+});
+
+test("a missing discussion doesn't make a short time away reload everything", async () => {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page);
+  await page.answer("locations/DTX", { "@graph": [] });
+  page.returnAfter(1);
+  assert.equal(page.requestCount(), 0);
+});
+
+test("a refresh keeps the discussion sections the visitor opened or closed", async () => {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM", "LONG TERM", "FIRE WEATHER");
+  assert.deepEqual(isOpen(page), [true, true, false]);
+  sections(page)[0].open = false;
+  sections(page)[2].open = true;
+
+  page.returnAfter(30);
+  await answerForecast(page);
+  await answerDiscussion(page, "b", "UPDATE", "SHORT TERM", "LONG TERM", "FIRE WEATHER");
+  assert.deepEqual(isOpen(page), [true, false, true, true]);
+});
+
+test("a refresh leaves an unchanged discussion alone, and so the focus in it", async () => {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM", "LONG TERM");
+  const before = [...sections(page)];
+  page.returnAfter(30);
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM", "LONG TERM");
+  assert.ok(before.length === 2 && before.every((el, i) => el === sections(page)[i]));
+});
+
+test("a refresh with a new discussion keeps the focus on the same section", async () => {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM", "LONG TERM");
+  sections(page)[1].children[0].focus();
+  page.returnAfter(30);
+  await answerForecast(page);
+  await answerDiscussion(page, "b", "UPDATE", "SHORT TERM", "LONG TERM");
+  assert.ok(page.document.activeElement === sections(page)[2].children[0]);
+});
+
+test("a new place opens the first discussion sections, whatever was open before", async () => {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM", "LONG TERM");
+  sections(page)[0].open = false;
+  page.submit("48104");
+  await page.answer("geocode.php", { lat: 42.28, lon: -83.74 });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM", "LONG TERM");
+  assert.deepEqual(isOpen(page), [true, true]);
+});
+
+test("loading a place doesn't disable the control with the focus, or accept another", async () => {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM");
+  page.submit("48104");
+  assert.equal(page.requestCount(), 1);
+  for (const id of ["btn-load-place", "btn-geolocate", "btn-change-location"]) {
+    assert.ok(!page.get(id).disabled, id);
+    assert.equal(page.get(id).getAttribute("aria-disabled"), "true", id);
+  }
+  page.submit("60601");
+  page.get("btn-change-location").fire("click");
+  assert.equal(page.requestCount(), 1);
+  assert.equal(page.get("location-dialog").open, false);
+
+  await page.answer("geocode.php", { lat: 42.28, lon: -83.74 });
+  await answerForecast(page);
+  assert.equal(page.get("btn-load-place").getAttribute("aria-disabled"), null);
+});
+
+test("the focus moves to the Change button when the first place replaces the form", async () => {
+  const page = openPage({ isFirstVisit: true, hasModules: true });
+  const field = page.get("section-location-hero").querySelector("input");
+  field.focus();
+  page.submit("48104");
+  await page.answer("geocode.php", { lat: 42.28, lon: -83.74 });
+  await answerForecast(page);
+  assert.equal(page.get("section-location-hero").hidden, true);
+  assert.ok(page.document.activeElement === page.get("btn-change-location"));
+});
+
+test("the focus moves to the Change button when loading hides what had it", async () => {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM");
+  page.submit("48104");
+  page.get("section-chart").querySelector("input").focus();
+  await page.answer("geocode.php", { lat: 42.28, lon: -83.74 });
+  assert.ok(page.document.activeElement === page.get("btn-change-location"));
+});

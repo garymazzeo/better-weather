@@ -14,12 +14,19 @@
   /** The selected hour, an index into chartHours, shared by every chart and legend. */
   let selectedHour = 0;
   let chartHours = [];
+  let chartTimeline = null;
   let hourFormatter = null;
   let chartTimeZone = "UTC";
   const STORAGE_KEY = "better-weather-location";
   let activeLat = null;
   let activeLon = null;
   let forecastLoadInFlight = false;
+  /** While looking up or loading a place, when the location controls do nothing. */
+  let isLoading = false;
+  /** When the latest forecast was requested, or 0 if it failed. */
+  let loadedAt = 0;
+  /** Coming back to the tab reloads a forecast older than this. */
+  const REFRESH_AFTER_MS = 10 * 60000;
   /** Counts loads, so that a late response to an earlier one can be ignored. */
   let latestLoad = 0;
   let pageReadyForTabRefresh = false;
@@ -54,25 +61,30 @@
     setStatus("status-banner", "");
   }
 
-  function setLoading(isLoading) {
-    const extraBtns = [
+  /** Call back with each field of both location forms. */
+  function forEachPlaceInput(callback) {
+    ["zip", "city", "state"].forEach(function (name) {
+      callback($("input-" + name));
+      callback($("input-" + name + "-hero"));
+    });
+  }
+
+  /** Uses aria-disabled and readOnly, since disabling a control takes the focus from it. */
+  function setLoading(loading) {
+    isLoading = loading;
+    [
       "btn-geolocate",
       "btn-geolocate-hero",
       "btn-change-location",
       "btn-load-place",
       "btn-load-place-hero",
-    ];
-    for (let b = 0; b < extraBtns.length; b++) {
-      const el = $(extraBtns[b]);
-      if (el) el.disabled = isLoading;
-    }
-    const forms = ["form-place", "form-place-hero"];
-    for (let f = 0; f < forms.length; f++) {
-      const form = $(forms[f]);
-      if (!form) continue;
-      const inputs = form.querySelectorAll("button, input");
-      for (let i = 0; i < inputs.length; i++) inputs[i].disabled = isLoading;
-    }
+    ].forEach(function (id) {
+      if (loading) $(id).setAttribute("aria-disabled", "true");
+      else $(id).removeAttribute("aria-disabled");
+    });
+    forEachPlaceInput(function (input) {
+      input.readOnly = loading;
+    });
   }
 
   /** A loading message is still true after the dialog closes, but its errors are not. */
@@ -88,9 +100,8 @@
 
   /** Mark the field to correct, or none, and move there. */
   function markInvalidField(field) {
-    ["zip", "city", "state"].forEach(function (name) {
-      $("input-" + name).removeAttribute("aria-invalid");
-      $("input-" + name + "-hero").removeAttribute("aria-invalid");
+    forEachPlaceInput(function (input) {
+      input.removeAttribute("aria-invalid");
     });
     if (!field) return;
     field.setAttribute("aria-invalid", "true");
@@ -306,7 +317,8 @@
     const when = hourFormatter.format(new Date(chartHours[selectedHour]));
     const slider = $("hour-slider");
     slider.value = String(selectedHour);
-    slider.setAttribute("aria-valuetext", when);
+    const weather = BetterWeatherLabels.describeHour(chartTimeline, selectedHour);
+    slider.setAttribute("aria-valuetext", weather ? when + ": " + weather : when);
     $("hour-when").textContent = when;
 
     const x = (selectedHour + 0.5) * PX_PER_CHART_HOUR;
@@ -1069,6 +1081,7 @@
     if (hazards.length) addHazards(hazards);
 
     chartHours = hourStarts;
+    chartTimeline = timeline;
     $("hour-slider").max = String(n - 1);
     const kept = keepMs == null ? 0 : hourStarts.indexOf(keepMs);
     syncScroll(chartViews[0].scroller);
@@ -1130,9 +1143,13 @@
   }
 
   function setLocationUiCompact(isCompact) {
-    $("section-location-hero").hidden = isCompact;
+    const hero = $("section-location-hero");
+    const hadFocus = hero.contains(document.activeElement);
     $("location-summary").hidden = !isCompact;
     $("btn-change-location").hidden = !isCompact;
+    /* The button replaces the form. Hiding the form would lose the focus. */
+    if (isCompact && hadFocus) $("btn-change-location").focus();
+    hero.hidden = isCompact;
   }
 
   function renderPeriodCards(container, forecastGeo) {
@@ -1285,7 +1302,9 @@
       city = rel.properties.city || "";
       state = rel.properties.state || "";
     }
-    const line = [city, state].filter(Boolean).join(", ") || "Forecast loaded";
+    const place = [city, state].filter(Boolean).join(", ");
+    document.title = place ? place + " — Better Weather" : "Better Weather — NWS forecast";
+    const line = place || "Forecast loaded";
     const el = $("location-summary");
     if (el) el.textContent = line;
     const heroRead = $("location-readout-hero");
@@ -1339,7 +1358,11 @@
     el.setAttribute("role", kind === "error" ? "alert" : "status");
   }
 
+  /** The discussion on the page: its text, and {title, details, summary} for each section. */
+  let shownDiscussion = { text: null, sections: [] };
+
   function clearDiscussionUi() {
+    shownDiscussion = { text: null, sections: [] };
     const meta = $("discussion-meta");
     const secs = $("discussion-sections");
     const raw = $("discussion-raw");
@@ -1421,6 +1444,11 @@
     const fields = afdProductFields(afdProduct);
     const issued = fields.issuanceTime || fields.issueTime || "";
     const text = fields.productText || "";
+    /* Leaves alone what the visitor opened, and where they are in it */
+    if (text === shownDiscussion.text) return;
+    const previous = shownDiscussion.sections;
+    shownDiscussion = { text: text, sections: [] };
+    const focused = document.activeElement;
 
     const wfo = wfoFromPoints(pointsData) || fields.office || fields.issuingOffice || "";
     const metaParts = [wfo, issued && "Issued " + formatShortTime(issued)].filter(Boolean);
@@ -1437,7 +1465,10 @@
         const s = sections[i];
         const details = document.createElement("details");
         details.className = "discussion-section";
-        if (i < 2) details.open = true;
+        const before = previous.find(function (section) {
+          return section.title === s.title;
+        });
+        details.open = before ? before.details.open : i < 2;
 
         const summary = document.createElement("summary");
 
@@ -1447,7 +1478,7 @@
 
         const hint = document.createElement("span");
         hint.className = "discussion-section__hint";
-        hint.textContent = i < 2 ? "Hide" : "Show";
+        hint.textContent = details.open ? "Hide" : "Show";
 
         summary.appendChild(t);
         summary.appendChild(hint);
@@ -1466,6 +1497,8 @@
         details.appendChild(summary);
         details.appendChild(body);
         sectionsEl.appendChild(details);
+        shownDiscussion.sections.push({ title: s.title, details: details, summary: summary });
+        if (before && before.summary === focused) summary.focus({ preventScroll: true });
       }
 
       sectionsEl.hidden = false;
@@ -1525,6 +1558,7 @@
     activeLat = lat;
     activeLon = lon;
     forecastLoadInFlight = true;
+    loadedAt = Date.now();
     const thisLoad = ++latestLoad;
     function isOutdated() {
       return thisLoad !== latestLoad;
@@ -1539,6 +1573,13 @@
     } else {
       setLoading(true);
       showStatus("Loading forecast…", "loading");
+      /* The last place's forecast is about to be hidden */
+      const isFocusInForecast = ["section-periods", "section-chart", "section-discussion"].some(
+        function (id) {
+          return $(id).contains(document.activeElement);
+        }
+      );
+      if (isFocusInForecast) $("btn-change-location").focus();
       destroyGridCharts();
       chartHours = [];
       if (secPeriods) secPeriods.hidden = true;
@@ -1628,6 +1669,7 @@
           if (isBackground) setStatus("status-banner", "");
           else hideStatus();
         } else {
+          loadedAt = 0;
           destroyGridCharts();
           if (well) well.hidden = true;
         }
@@ -1635,6 +1677,7 @@
       .catch(function (err) {
         console.error(err);
         if (isOutdated()) return;
+        loadedAt = 0;
         if (isBackground) {
           setStatus("status-banner", err.message || "Could not update forecast.", "error");
           return;
@@ -1662,10 +1705,12 @@
     if (!pageReadyForTabRefresh) return;
     if (activeLat == null || activeLon == null) return;
     if (forecastLoadInFlight) return;
+    if (Date.now() - loadedAt < REFRESH_AFTER_MS) return;
     loadForecast(activeLat, activeLon, { background: true });
   }
 
   function onGeolocate() {
+    if (isLoading) return;
     if (!navigator.geolocation) {
       showStatus("Geolocation is not supported in this browser.", "error");
       return;
@@ -1691,6 +1736,7 @@
 
   function onSubmitPlace(e) {
     e.preventDefault();
+    if (isLoading) return;
     const form = e.currentTarget;
     const place = readPlaceFromForm(form);
     const zip = place.zip;
@@ -1770,6 +1816,7 @@
     const changeBtn = $("btn-change-location");
     if (changeBtn && dlg && typeof dlg.showModal === "function") {
       changeBtn.addEventListener("click", function () {
+        if (isLoading) return;
         dlg.showModal();
         const zip = $("input-zip");
         if (zip) zip.focus();
