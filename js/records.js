@@ -290,13 +290,11 @@
     }
   }
 
-  /** Counts calls to load, so that a slow one can't replace a newer one's records. */
-  let loads = 0;
-
   /**
    * Records for the periods' dates. Requests only the dates that aren't saved, unless
    * it's time to search for a station again.
-   * @param {function(string, object): Promise} request - calls an ACIS method
+   * @param {function(string, object): Promise} request - calls an ACIS method. Rejects
+   *   once the location is outdated, so an old one's records are never saved.
    * @param {object} place - {lat, lon, feet}, where feet can be null
    * @param {object[]} periods - from the NWS forecast
    * @param {Storage|null} storage - localStorage, or null if it is blocked
@@ -307,10 +305,9 @@
     if (!dates.length) return Promise.resolve(null);
     const today = dates[0];
     const saved = loadSaved(place, periods, storage);
-    const thisLoad = ++loads;
 
     function keep(records) {
-      if (thisLoad === loads) save(records, storage);
+      save(records, storage);
       return records;
     }
 

@@ -8,6 +8,7 @@ test("a slow discussion for the last place doesn't replace the new one's", async
   const page = openPage();
   await page.answer("points.php", points("DTX", "Ann Arbor"));
   await page.failForecast("DTX");
+  await page.answer("locations/DTX", list("old"));
 
   page.submit("60601");
   await page.answer("geocode.php", { lat: 41.88, lon: -87.62 });
@@ -16,7 +17,6 @@ test("a slow discussion for the last place doesn't replace the new one's", async
   await page.answer("products/new", { issuingOffice: "LOT", productText: "New" });
   assert.match(page.get("discussion-meta").textContent, /^LOT/);
 
-  await page.answer("locations/DTX", list("old"));
   await page.answer("products/old", { issuingOffice: "DTX", productText: "Old" });
   assert.equal(page.get("location-summary").textContent, "Chicago");
   assert.match(page.get("discussion-meta").textContent, /^LOT/);

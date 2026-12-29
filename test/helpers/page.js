@@ -94,8 +94,10 @@ class FakeChart {
  * @param {object} [options]
  * @param {boolean} [options.isFirstVisit] - without a saved place
  * @param {boolean} [options.hasModules] - run the page's other scripts too, to show forecasts
+ * @param {object} [options.records] - stands in for the records module. By default, records
+ *   never finish loading.
  */
-function openPage({ isFirstVisit = false, hasModules = false } = {}) {
+function openPage({ isFirstVisit = false, hasModules = false, records } = {}) {
   const page = { focused: null };
   const clock = { now: Date.parse("2026-12-29T15:00:00Z") };
   const elements = {};
@@ -123,6 +125,10 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
     location: { href: "https://example.com/" },
     localStorage: { getItem: () => (isFirstVisit ? null : '{"lat":42.279,"lon":-83.7838}'), setItem() {} },
     setInterval: (fn) => repeating.push(fn),
+    setTimeout,
+    clearTimeout,
+    AbortController,
+    navigator: {},
     BetterWeatherTheme: stub(),
     BetterWeatherGrid: stub(),
     BetterWeatherDiscussion: { parseSections: () => [], parse: () => [] },
@@ -143,11 +149,14 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
     context.BetterWeatherRecords = {
       loadSaved: () => null,
       load: () => new Promise(() => {}),
+      ...records,
     };
     for (const file of MODULES) vm.runInContext(read(file), context);
   }
   context.now = () => clock.now;
   vm.runInContext("Date.now = now", context);
+  vm.runInContext(read("currentLocation.js"), context);
+  if (!hasModules) context.BetterWeatherLocation = context.window.BetterWeatherLocation;
   vm.runInContext(read("app.js"), context);
 
   return {
@@ -164,6 +173,8 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
       repeating.forEach((fn) => fn());
     },
     requestCount: () => pending.length,
+    /** Change parts of what stands in for the records module. */
+    setRecords: (changes) => Object.assign(context.BetterWeatherRecords, changes),
     async answer(part, data, ok) {
       const index = pending.findIndex(({ url }) => url.includes(part));
       assert.notEqual(index, -1, `no request for ${part}`);
