@@ -188,3 +188,83 @@ test("the focus moves to the Change button when loading hides what had it", asyn
   await page.answer("geocode.php", { lat: 42.28, lon: -83.74 });
   assert.ok(page.document.activeElement === page.get("btn-change-location"));
 });
+
+/** Records that take one request, as {name}, and are then saved. */
+function fakeRecords() {
+  const saved = [];
+  return {
+    saved,
+    load: (request) => request("StnData", {}).then((found) => (saved.push(found.name), found)),
+    describe: () => null,
+    describeSource: ({ name }) => `Records from ${name}`,
+  };
+}
+
+test("late records for the last location are neither shown nor saved", async () => {
+  const records = fakeRecords();
+  const page = openPage({ hasModules: true, records });
+  await answerForecast(page);
+  page.submit("60601");
+  await page.answer("geocode.php", { lat: 41.88, lon: -87.62 });
+  await answerForecast(page);
+  await page.answer("StnData", { name: "Ann Arbor" });
+  assert.equal(page.get("records-source").textContent, "");
+  assert.ok(page.get("section-periods").classList.contains("records-loading"));
+  await page.answer("StnData", { name: "Chicago" });
+  assert.equal(page.get("records-source").textContent, "Records from Chicago");
+  assert.ok(!page.get("section-periods").classList.contains("records-loading"));
+  assert.deepEqual(records.saved, ["Chicago"]);
+});
+
+test("records that fail are left out without a message, and requested again on a refresh", async () => {
+  const page = openPage({ hasModules: true, records: fakeRecords() });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM");
+  await page.answer("StnData", { error: "Down" }, false);
+  assert.equal(page.get("status-banner").textContent, "");
+  assert.equal(page.get("section-periods").hidden, false);
+  assert.ok(!page.get("section-periods").classList.contains("records-loading"));
+
+  page.returnAfter(30);
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM");
+  await page.answer("StnData", { name: "Ann Arbor" });
+  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor");
+
+  page.returnAfter(30);
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM");
+  assert.equal(page.requestCount(), 0, "records that loaded are reused");
+  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor");
+});
+
+test("records still arrive if a refresh fails while they load", async () => {
+  const page = openPage({ hasModules: true, records: fakeRecords() });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM");
+  page.returnAfter(30);
+  await page.answer("points.php", { error: "Unavailable" }, false);
+  await page.answer("StnData", { name: "Ann Arbor" });
+  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor");
+  assert.ok(!page.get("section-periods").classList.contains("records-loading"));
+});
+
+test("a location without records doesn't show where the last one's came from", async () => {
+  const records = { ...fakeRecords(), load: (request) => request("StnData", {}) };
+  const page = openPage({ hasModules: true, records });
+  await answerForecast(page);
+  await page.answer("StnData", null);
+
+  page.setRecords({ loadSaved: () => ({ name: "Chicago" }) });
+  page.submit("60601");
+  await page.answer("geocode.php", { lat: 41.88, lon: -87.62 });
+  await answerForecast(page);
+  await page.answer("StnData", { error: "Down" }, false);
+  assert.equal(page.get("records-source").textContent, "Records from Chicago");
+
+  page.setRecords({ loadSaved: () => null });
+  page.submit("48104");
+  await page.answer("geocode.php", { lat: 42.279, lon: -83.7838 });
+  await answerForecast(page);
+  assert.equal(page.get("records-source").textContent, "");
+});

@@ -21,27 +21,13 @@
   let placeName = "";
   let hourFormatter = null;
   let chartTimeZone = "UTC";
-  const STORAGE_KEY = "better-weather-location";
-  let activeLat = null;
-  let activeLon = null;
-  let forecastLoadInFlight = false;
+  /** Finds, loads, refreshes and saves the location; from js/currentLocation.js. */
+  let currentLocation = null;
   /** While looking up or loading a place, when the location controls do nothing. */
   let isLoading = false;
-  /** When the latest forecast was requested, or 0 if it failed. */
-  let loadedAt = 0;
-  /** Coming back to the tab reloads a forecast older than this. */
-  const REFRESH_AFTER_MS = 10 * 60000;
-  /** Counts loads, so that a late response to an earlier one can be ignored. */
-  let latestLoad = 0;
-  let pageReadyForTabRefresh = false;
-  let lastPlaceInputs = { zip: "", city: "", state: "" };
 
   function $(id) {
     return document.getElementById(id);
-  }
-
-  function roundCoord(n) {
-    return Math.round(Number(n) * 10000) / 10000;
   }
 
   function setStatus(id, message, kind) {
@@ -122,42 +108,18 @@
     }
   }
 
-  /** Resolve PHP API path against this page so subpath deploys (e.g. /better-weather/) work. */
-  function apiUrl(pathWithQuery) {
+  /** localStorage, or null if the browser blocks it. */
+  function browserStorage() {
     try {
-      return new URL(pathWithQuery, location.href).href;
+      return localStorage;
     } catch (e) {
-      return pathWithQuery;
+      return null;
     }
   }
 
-  function apiFetchJson(url, options) {
-    return fetch(url, options).then(function (res) {
-      return res.json().then(function (data) {
-        if (!res.ok) {
-          const err = (data && data.error) || res.statusText || "Request failed";
-          throw new Error(err);
-        }
-        return data;
-      });
-    });
-  }
-
-  /** For forecasts, which go out of date: never use or keep a copy the browser saved. */
-  const ALWAYS_FRESH = { cache: "no-store" };
-
-  function apiPoints(lat, lon) {
-    const q =
-      "lat=" + encodeURIComponent(String(lat)) + "&lon=" + encodeURIComponent(String(lon));
-    return apiFetchJson(apiUrl("api/points.php?" + q), ALWAYS_FRESH);
-  }
-
-  function apiGeocode(params) {
-    const parts = [];
-    if (params.zip) parts.push("zip=" + encodeURIComponent(params.zip));
-    if (params.city) parts.push("city=" + encodeURIComponent(params.city));
-    if (params.state) parts.push("state=" + encodeURIComponent(params.state));
-    return apiFetchJson(apiUrl("api/geocode.php?" + parts.join("&")));
+  /** Request from NWS through the site's proxy. Never uses or keeps a copy the browser saved. */
+  function requestNws(request, url) {
+    return request("api/nws.php?url=" + encodeURIComponent(url), { cache: "no-store" });
   }
 
   function readPlaceFromForm(form) {
@@ -187,47 +149,6 @@
       const s = $(stateIds[si]);
       if (s) s.value = state;
     }
-  }
-
-  function saveLocation(data) {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          lat: roundCoord(data.lat),
-          lon: roundCoord(data.lon),
-          zip: data.zip || "",
-          city: data.city || "",
-          state: data.state || "",
-        })
-      );
-    } catch (e) {
-      /* private browsing / quota */
-    }
-  }
-
-  function loadSavedLocation() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      const data = JSON.parse(raw);
-      const lat = Number(data.lat);
-      const lon = Number(data.lon);
-      if (!isFinite(lat) || !isFinite(lon)) return null;
-      return {
-        lat: roundCoord(lat),
-        lon: roundCoord(lon),
-        zip: data.zip || "",
-        city: data.city || "",
-        state: data.state || "",
-      };
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function apiNws(url) {
-    return apiFetchJson(apiUrl("api/nws.php?url=" + encodeURIComponent(url)), ALWAYS_FRESH);
   }
 
   function formatShortTime(iso) {
@@ -1224,47 +1145,36 @@
     }
   }
 
-  function acisRequest(method, params) {
-    return fetch("https://data.rcc-acis.org/" + method, {
+  function requestAcis(request, method, params) {
+    const options = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(params),
-      signal: AbortSignal.timeout(30000),
-    }).then(function (res) {
-      if (!res.ok) throw new Error("Climate records request failed");
-      return res.json();
-    });
+    };
+    return request("https://data.rcc-acis.org/" + method, options, 30000);
   }
 
-  /** localStorage, or null if the browser blocks it. */
-  function recordsStorage() {
-    try {
-      return localStorage;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  /** The last records request, reused while the place and dates stay the same. */
-  let recordsKey = "";
-  let recordsPromise = null;
+  /** The last records that loaded, reused while the location and dates stay the same. */
+  let loadedRecords = { key: "", records: null };
 
   /** Add record highs and lows to the period cards. The forecast is fine without them. */
-  function showRecords(lat, lon, gridGeo, forecastGeo) {
+  function showRecords(load, gridGeo, forecastGeo) {
     const periods = (forecastGeo.properties || {}).periods || [];
     const section = $("section-periods");
     const source = $("records-source");
     const lines = $("period-strip").querySelectorAll(".period-card__record");
     const elevation = (gridGeo.properties || {}).elevation;
     const hasMeters = elevation && typeof elevation.value === "number";
-    const place = { lat: lat, lon: lon, feet: hasMeters ? elevation.value * 3.28084 : null };
+    const place = {
+      lat: load.location.lat,
+      lon: load.location.lon,
+      feet: hasMeters ? elevation.value * 3.28084 : null,
+    };
 
     /* The last period's date changes once a day, when the forecast adds a new date */
     const last = periods[periods.length - 1];
-    const key = [lat, lon, last && last.endTime.slice(0, 10)].join();
-    const isNew = key !== recordsKey;
-    /* A refresh reuses records that have loaded, so it has nothing to animate */
-    const isWaiting = isNew || section.classList.contains("records-loading");
+    const key = [place.lat, place.lon, last && last.endTime.slice(0, 10)].join();
+    const hasLoaded = key === loadedRecords.key;
 
     function show(records, isFadingIn) {
       function setText(el, text) {
@@ -1280,27 +1190,31 @@
       setText(source, BetterWeatherRecords.describeSource(records));
     }
 
-    if (isNew) source.textContent = "";
-    const storage = recordsStorage();
+    section.classList.toggle("records-loading", !hasLoaded);
+    if (hasLoaded && loadedRecords.records) {
+      show(loadedRecords.records, false);
+      return;
+    }
+    source.textContent = "";
+    if (hasLoaded) return;
+    const storage = browserStorage();
     const saved = BetterWeatherRecords.loadSaved(place, periods, storage);
     if (saved) show(saved, false);
-    if (isNew) {
-      section.classList.add("records-loading");
-      recordsKey = key;
-      recordsPromise = BetterWeatherRecords.load(acisRequest, place, periods, storage);
-    }
-    const promise = recordsPromise;
-    promise
-      .then(function (records) {
-        if (key === recordsKey && records) show(records, isWaiting);
-      })
-      .catch(function (err) {
+    load.getMore({
+      get: function (request) {
+        const requestRecords = requestAcis.bind(null, request);
+        return BetterWeatherRecords.load(requestRecords, place, periods, storage);
+      },
+      show: function (records) {
+        loadedRecords = { key: key, records: records };
+        if (records) show(records, true);
+        section.classList.remove("records-loading");
+      },
+      /* The next refresh tries again */
+      fail: function (err) {
         console.warn(err);
-        /* Try again on the next refresh */
-        if (key === recordsKey) recordsKey = "";
-      });
-    promise.catch(function () {}).then(function () {
-      if (promise === recordsPromise) section.classList.remove("records-loading");
+        section.classList.remove("records-loading");
+      },
     });
   }
 
@@ -1542,7 +1456,7 @@
     setDiscussionStatus("", "");
   }
 
-  function loadAfdForPoints(pointsData) {
+  function getDiscussion(request, pointsData) {
     const wfo = wfoFromPoints(pointsData);
     if (!wfo) return Promise.reject(new Error("No forecast office found for this location"));
 
@@ -1550,7 +1464,7 @@
       "https://api.weather.gov/products/types/AFD/locations/" +
       encodeURIComponent(wfo);
 
-    return apiNws(listUrl).then(function (listData) {
+    return requestNws(request, listUrl).then(function (listData) {
       const graph = (listData && listData["@graph"]) || (listData && listData.graph) || [];
       if (!graph || !graph.length) throw new Error("No AFD products found for this office");
 
@@ -1571,169 +1485,147 @@
       const m = idStr.match(/\/products\/([^/?#]+)(?:[?#].*)?$/);
       const productId = m && m[1] ? m[1] : idStr;
       const productUrl = "https://api.weather.gov/products/" + encodeURIComponent(productId);
-      return apiNws(productUrl);
+      return requestNws(request, productUrl);
     });
   }
 
-  function loadForecast(lat, lon, options) {
-    options = options || {};
-    const isBackground = !!options.background;
+  const DISCUSSION_SECTION = {
+    get: function (request, load) {
+      return getDiscussion(request, load.points);
+    },
+    show: function (afdProduct, load) {
+      renderAfd(load.points, afdProduct);
+    },
+    fail: function (err, load) {
+      console.warn(err);
+      /* A refresh that fails leaves the discussion that is already there */
+      if (load.isRefresh && !$("discussion-meta").hidden) return;
+      setDiscussionStatus((err && err.message) || "Could not load forecast discussion.", "error");
+      const meta = $("discussion-meta");
+      const secs = $("discussion-sections");
+      const raw = $("discussion-raw");
+      if (meta) meta.hidden = true;
+      if (secs) secs.hidden = true;
+      if (raw) raw.hidden = true;
+    },
+  };
 
-    lat = roundCoord(lat);
-    lon = roundCoord(lon);
-    activeLat = lat;
-    activeLon = lon;
-    forecastLoadInFlight = true;
-    loadedAt = Date.now();
-    const thisLoad = ++latestLoad;
-    function isOutdated() {
-      return thisLoad !== latestLoad;
-    }
+  /**
+   * At a glance and the hourly charts, which for now load and fail together. Without a
+   * fail of its own, so the load fails if this does.
+   */
+  const FORECAST_SECTION = {
+    get: function (request, load) {
+      const props = load.points.properties;
+      return Promise.all([
+        requestNws(request, props.forecastGridData),
+        requestNws(request, props.forecast),
+      ]);
+    },
+    show: function (results, load) {
+      if (!load.isRefresh) tryCloseLocationDialog();
 
-    const mainEl = $("main");
-    if (mainEl) mainEl.setAttribute("aria-busy", "true");
+      const gridGeo = results[0];
+      const forecastGeo = results[1];
+      const pointsData = load.points;
 
-    const secPeriods = $("section-periods");
-    if (isBackground) {
-      setStatus("status-banner", "Updating forecast…", "loading");
-    } else {
-      setLoading(true);
-      showStatus("Loading forecast…", "loading");
-      /* The last place's forecast is about to be hidden */
-      const isFocusInForecast = ["section-periods", "section-chart", "section-discussion"].some(
-        function (id) {
-          return $(id).contains(document.activeElement);
-        }
-      );
-      if (isFocusInForecast) $("btn-change-location").focus();
-      destroyGridCharts();
-      chartHours = [];
-      if (secPeriods) secPeriods.hidden = true;
-      setChartLoadingUi(true);
-      setDiscussionVisible(true);
-      clearDiscussionUi();
-      setDiscussionStatus("Loading forecast discussion…", "loading");
-    }
+      const timeline = BetterWeatherGrid.buildHourlyTimeline(gridGeo);
 
-    return apiPoints(lat, lon)
-      .then(function (pointsData) {
-        if (isOutdated()) return null;
-        updateLocationReadout(pointsData);
-        const props = pointsData.properties || {};
-        const gridUrl = props.forecastGridData;
-        const forecastUrl = props.forecast;
-        if (!gridUrl || !forecastUrl) {
-          throw new Error("Missing forecastGridData or forecast URL in NWS response");
-        }
+      const well = $("chart-well");
+      const secChart = $("section-chart");
+      const secPeriods = $("section-periods");
+      /* Visible before building: the charts are measured as they are built */
+      if (secChart) secChart.hidden = false;
+      if (well) well.hidden = false;
+      setChartLoadingUi(false);
 
-        loadAfdForPoints(pointsData)
-          .then(function (afdProduct) {
-            if (!isOutdated()) renderAfd(pointsData, afdProduct);
-          })
-          .catch(function (err) {
-            console.warn(err);
-            /* A refresh that fails leaves the discussion that is already there */
-            if (isOutdated() || (isBackground && !$("discussion-meta").hidden)) return;
-            setDiscussionStatus(
-              (err && err.message) || "Could not load forecast discussion.",
-              "error"
-            );
-            const meta = $("discussion-meta");
-            const secs = $("discussion-sections");
-            const raw = $("discussion-raw");
-            if (meta) meta.hidden = true;
-            if (secs) secs.hidden = true;
-            if (raw) raw.hidden = true;
-          });
+      const chartsOk = buildGridCharts(pointsData, timeline);
+      updateTitle();
 
-        return Promise.all([apiNws(gridUrl), apiNws(forecastUrl), pointsData]);
-      })
-      .then(function (results) {
-        if (isOutdated()) return;
-        if (!isBackground) tryCloseLocationDialog();
+      const sub = $("chart-subtitle");
+      if (sub) {
+        const u = timeline.updateTime || pointsData.properties.updateTime;
+        sub.textContent = u
+          ? "Forecast updated " + formatShortTime(u)
+          : "From NWS forecastGridData";
+      }
 
-        const gridGeo = results[0];
-        const forecastGeo = results[1];
-        const pointsData = results[2];
+      renderPeriodCards($("period-strip"), forecastGeo);
+      showRecords(load, gridGeo, forecastGeo);
 
-        const timeline = BetterWeatherGrid.buildHourlyTimeline(gridGeo);
+      if (secChart) secChart.hidden = !chartsOk;
+      if (secPeriods) secPeriods.hidden = false;
 
-        const well = $("chart-well");
-        const secChart = $("section-chart");
-        /* Visible before building: the charts are measured as they are built */
-        if (secChart) secChart.hidden = false;
-        if (well) well.hidden = false;
-        setChartLoadingUi(false);
+      setLocationUiCompact(true);
 
-        const chartsOk = buildGridCharts(pointsData, timeline);
-        updateTitle();
-
-        const sub = $("chart-subtitle");
-        if (sub) {
-          const u = timeline.updateTime || pointsData.properties.updateTime;
-          sub.textContent = u
-            ? "Forecast updated " + formatShortTime(u)
-            : "From NWS forecastGridData";
-        }
-
-        renderPeriodCards($("period-strip"), forecastGeo);
-        showRecords(lat, lon, gridGeo, forecastGeo);
-
-        if (secChart) secChart.hidden = !chartsOk;
-        if (secPeriods) secPeriods.hidden = false;
-
-        setLocationUiCompact(true);
-
-        saveLocation({
-          lat: lat,
-          lon: lon,
-          zip: lastPlaceInputs.zip,
-          city: lastPlaceInputs.city,
-          state: lastPlaceInputs.state,
-        });
-
-        if (chartsOk) {
-          if (isBackground) setStatus("status-banner", "");
-          else hideStatus();
-        } else {
-          loadedAt = 0;
-          destroyGridCharts();
-          if (well) well.hidden = true;
-        }
-      })
-      .catch(function (err) {
-        console.error(err);
-        if (isOutdated()) return;
-        loadedAt = 0;
-        if (isBackground) {
-          setStatus("status-banner", err.message || "Could not update forecast.", "error");
-          return;
-        }
-        tryCloseLocationDialog();
+      if (chartsOk) {
+        if (load.isRefresh) setStatus("status-banner", "");
+        else hideStatus();
+      } else {
         destroyGridCharts();
-        setChartLoadingUi(false);
-        const well = $("chart-well");
         if (well) well.hidden = true;
-        showSections(false);
-        setDiscussionVisible(false);
-        clearDiscussionUi();
-        showStatus(err.message || "Something went wrong.", "error");
-      })
-      .finally(function () {
-        if (isOutdated()) return;
-        forecastLoadInFlight = false;
-        if (!isBackground) setLoading(false);
-        if (mainEl) mainEl.setAttribute("aria-busy", "false");
-      });
+      }
+      return chartsOk;
+    },
+  };
+
+  function onLoadStart(load) {
+    $("main").setAttribute("aria-busy", "true");
+    if (load.isRefresh) {
+      setStatus("status-banner", "Updating forecast…", "loading");
+      return;
+    }
+    syncPlaceInputs(load.location.zip, load.location.city, load.location.state);
+    setLoading(true);
+    showStatus("Loading forecast…", "loading");
+    /* The last place's forecast is about to be hidden */
+    const isFocusInForecast = ["section-periods", "section-chart", "section-discussion"].some(
+      function (id) {
+        return $(id).contains(document.activeElement);
+      }
+    );
+    if (isFocusInForecast) $("btn-change-location").focus();
+    destroyGridCharts();
+    chartHours = [];
+    $("section-periods").hidden = true;
+    setChartLoadingUi(true);
+    setDiscussionVisible(true);
+    clearDiscussionUi();
+    setDiscussionStatus("Loading forecast discussion…", "loading");
+  }
+
+  function onLocationFound(load) {
+    updateLocationReadout(load.points);
+    const props = load.points.properties || {};
+    if (!props.forecastGridData || !props.forecast) {
+      throw new Error("Missing forecastGridData or forecast URL in NWS response");
+    }
+  }
+
+  function onLoadFail(err, load) {
+    console.error(err);
+    if (load.isRefresh) {
+      setStatus("status-banner", err.message || "Could not update forecast.", "error");
+      return;
+    }
+    tryCloseLocationDialog();
+    destroyGridCharts();
+    setChartLoadingUi(false);
+    const well = $("chart-well");
+    if (well) well.hidden = true;
+    showSections(false);
+    setDiscussionVisible(false);
+    clearDiscussionUi();
+    showStatus(err.message || "Something went wrong.", "error");
+  }
+
+  function onLoadFinish(load) {
+    if (!load.isRefresh) setLoading(false);
+    $("main").setAttribute("aria-busy", "false");
   }
 
   function onTabVisible() {
-    if (document.visibilityState !== "visible") return;
-    if (!pageReadyForTabRefresh) return;
-    if (activeLat == null || activeLon == null) return;
-    if (forecastLoadInFlight) return;
-    if (Date.now() - loadedAt < REFRESH_AFTER_MS) return;
-    loadForecast(activeLat, activeLon, { background: true });
+    if (document.visibilityState === "visible") currentLocation.refreshIfNeeded();
   }
 
   function onGeolocate() {
@@ -1744,21 +1636,13 @@
     }
     setLoading(true);
     showStatus("Getting location…", "loading");
-    navigator.geolocation.getCurrentPosition(
-      function (pos) {
-        lastPlaceInputs = { zip: "", city: "", state: "" };
-        syncPlaceInputs("", "", "");
-        loadForecast(pos.coords.latitude, pos.coords.longitude);
-      },
-      function () {
-        setLoading(false);
-        showStatus(
-          "Could not get location. Enter a ZIP or city and state, or check permissions.",
-          "error"
-        );
-      },
-      { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 }
-    );
+    currentLocation.chooseCurrentPosition(function () {
+      setLoading(false);
+      showStatus(
+        "Could not get location. Enter a ZIP or city and state, or check permissions.",
+        "error"
+      );
+    });
   }
 
   function onSubmitPlace(e) {
@@ -1775,6 +1659,15 @@
       markInvalidField(form.querySelector('[name="' + name + '"]'));
     }
 
+    function lookUp(params, name) {
+      setLoading(true);
+      showStatus("Looking up location…", "loading");
+      currentLocation.choose(params, function (err) {
+        setLoading(false);
+        reject(err.message || "Could not find that location.", name);
+      });
+    }
+
     markInvalidField(null);
 
     if (zip) {
@@ -1786,18 +1679,7 @@
         reject("Use either a ZIP code or city and state, not both.", "zip");
         return;
       }
-      setLoading(true);
-      showStatus("Looking up location…", "loading");
-      apiGeocode({ zip: zip })
-        .then(function (geo) {
-          lastPlaceInputs = { zip: zip, city: "", state: "" };
-          syncPlaceInputs(zip, "", "");
-          loadForecast(geo.lat, geo.lon);
-        })
-        .catch(function (err) {
-          setLoading(false);
-          reject(err.message || "Could not find that location.", "zip");
-        });
+      lookUp({ zip: zip }, "zip");
       return;
     }
 
@@ -1810,18 +1692,7 @@
         reject("State must be a two-letter code (e.g. WA).", "state");
         return;
       }
-      setLoading(true);
-      showStatus("Looking up location…", "loading");
-      apiGeocode({ city: city, state: state })
-        .then(function (geo) {
-          lastPlaceInputs = { zip: "", city: city, state: state };
-          syncPlaceInputs("", city, state);
-          loadForecast(geo.lat, geo.lon);
-        })
-        .catch(function (err) {
-          setLoading(false);
-          reject(err.message || "Could not find that location.", "city");
-        });
+      lookUp({ city: city, state: state }, "city");
       return;
     }
 
@@ -1867,20 +1738,22 @@
     BetterWeatherTheme.onChange(recolorGridCharts);
     initHourSelection();
 
-    const saved = loadSavedLocation();
-    if (saved) {
-      lastPlaceInputs = {
-        zip: saved.zip || "",
-        city: saved.city || "",
-        state: saved.state || "",
-      };
-      syncPlaceInputs(saved.zip || "", saved.city || "", saved.state || "");
-      loadForecast(saved.lat, saved.lon).finally(function () {
-        pageReadyForTabRefresh = true;
-      });
-    } else {
-      pageReadyForTabRefresh = true;
-    }
+    currentLocation = BetterWeatherLocation.create({
+      fetch: function (url, options) {
+        return fetch(url, options);
+      },
+      geolocation: navigator.geolocation,
+      storage: browserStorage(),
+      now: function () {
+        return Date.now();
+      },
+      sections: [DISCUSSION_SECTION, FORECAST_SECTION],
+      onStart: onLoadStart,
+      onFound: onLocationFound,
+      onFail: onLoadFail,
+      onFinish: onLoadFinish,
+    });
+    currentLocation.openSaved();
   }
 
   if (document.readyState === "loading") {

@@ -44,13 +44,19 @@ test("the page never reuses a saved forecast", async () => {
     localStorage: { getItem: () => '{"lat":42.279,"lon":-83.7838}', setItem() {} },
     BetterWeatherTheme: stub(),
     setInterval() {},
+    clearTimeout,
+    AbortController,
+    navigator: {},
     fetch(url, options) {
       requests.push({ url, cache: options && options.cache });
       if (!url.includes("points.php")) return new Promise(() => {});
       return Promise.resolve({ ok: true, json: () => Promise.resolve(points) });
     },
   });
-  vm.runInContext(fs.readFileSync(path.join(root, "js", "app.js"), "utf8"), context);
+  const run = (file) => vm.runInContext(fs.readFileSync(path.join(root, "js", file), "utf8"), context);
+  run("currentLocation.js");
+  context.BetterWeatherLocation = window.BetterWeatherLocation;
+  run("app.js");
   await new Promise((resolve) => setTimeout(resolve, 20));
 
   /* The point, its forecast and grid data, and the list of discussions */

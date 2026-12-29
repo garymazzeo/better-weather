@@ -237,16 +237,17 @@ test("short moves don't add up to a mile without a new search", async () => {
   assert.equal(loadSaved(far, forecast("2026-12-31"), storage), null);
 });
 
-test("a slow request for the previous location doesn't replace the current one's records", async () => {
+test("a search that is canceled partway doesn't replace the current location's records", async () => {
   const storage = fakeStorage();
   const periods = forecast("2026-12-30");
   const { request } = twoStations();
-  let respond;
-  const waiting = new Promise((resolve) => (respond = resolve));
-  const previous = load((...args) => waiting.then(() => request(...args)), place, periods, storage);
+  let cancel;
+  const canceled = new Promise((resolve, reject) => (cancel = reject));
+  const partway = (method, params) => (method === "StnMeta" ? request(method, params) : canceled);
+  const previous = load(partway, place, periods, storage);
   await load(request, far, periods, storage);
-  respond();
-  await previous;
+  cancel(new Error("Canceled"));
+  await assert.rejects(previous, /Canceled/);
   assert.deepEqual(years(loadSaved(far, periods, storage), periods), ["1901"]);
 });
 
