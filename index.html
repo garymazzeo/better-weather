@@ -55,7 +55,9 @@
             </svg>
           </button>
         </div>
-        <div class="status-banner" id="dialog-status" role="status" aria-live="polite" hidden></div>
+        <div class="status-banner" id="dialog-status" hidden>
+          <p class="status-banner__text" id="dialog-status-text" role="status"></p>
+        </div>
         <div class="location-dialog__actions">
           <button type="button" class="btn btn--primary" id="btn-geolocate">Use my location</button>
           <span class="location-dialog__or" aria-hidden="true">or</span>
@@ -99,7 +101,7 @@
               </div>
             </div>
           </div>
-          <button type="submit" class="btn btn--secondary" id="btn-load-place">Load forecast</button>
+          <button type="submit" class="btn btn--secondary">Load forecast</button>
         </form>
         <p id="place-hint" class="hint">
           U.S. locations only. Use a ZIP code, or city and two-letter state. Geolocation needs HTTPS in
@@ -109,13 +111,17 @@
     </dialog>
 
     <main id="main" class="main">
-      <div
-        class="status-banner"
-        id="status-banner"
-        role="status"
-        aria-live="polite"
-        hidden
-      ></div>
+      <div class="status-banner" id="status-banner" hidden>
+        <p class="status-banner__text" id="status-banner-text" role="status"></p>
+        <button
+          type="button"
+          class="btn btn--secondary btn--compact"
+          id="status-banner-retry"
+          hidden
+        >
+          Try again
+        </button>
+      </div>
 
       <section
         class="panel location-panel location-panel--hero"
@@ -167,7 +173,7 @@
                 </div>
               </div>
             </div>
-            <button type="submit" class="btn btn--secondary" id="btn-load-place-hero">
+            <button type="submit" class="btn btn--secondary">
               Load forecast
             </button>
           </form>
@@ -185,16 +191,88 @@
         id="section-periods"
         hidden
       >
-        <h2 id="periods-heading" class="panel__title">At a glance</h2>
+        <h2 id="periods-heading" class="panel__title" tabindex="-1">At a glance</h2>
         <p class="panel__sub">12-hour periods · scroll horizontally</p>
-        <div
-          class="period-strip"
-          id="period-strip"
-          role="list"
-          tabindex="0"
-          aria-labelledby="periods-heading"
-        ></div>
-        <p class="records-source" id="records-source"></p>
+
+        <div class="status-banner" id="periods-note" hidden>
+          <p class="status-banner__text" id="periods-note-text" role="status"></p>
+          <button
+            type="button"
+            class="btn btn--secondary btn--compact"
+            id="periods-note-retry"
+            aria-describedby="periods-heading"
+            hidden
+          >
+            Try again
+          </button>
+        </div>
+
+        <div class="period-skeleton" id="periods-skeleton" inert hidden>
+          <div class="period-strip">
+            <div class="period-card">
+              <div class="period-card__head">
+                <div class="period-card__head-text">
+                  <p class="period-card__name">&nbsp;</p>
+                  <p class="period-card__temp">&nbsp;</p>
+                </div>
+              </div>
+              <p class="period-card__short"></p>
+              <p class="period-card__comparison"></p>
+            </div>
+            <div class="period-card">
+              <div class="period-card__head">
+                <div class="period-card__head-text">
+                  <p class="period-card__name">&nbsp;</p>
+                  <p class="period-card__temp">&nbsp;</p>
+                </div>
+              </div>
+              <p class="period-card__short"></p>
+              <p class="period-card__comparison"></p>
+            </div>
+            <div class="period-card">
+              <div class="period-card__head">
+                <div class="period-card__head-text">
+                  <p class="period-card__name">&nbsp;</p>
+                  <p class="period-card__temp">&nbsp;</p>
+                </div>
+              </div>
+              <p class="period-card__short"></p>
+              <p class="period-card__comparison"></p>
+            </div>
+            <div class="period-card">
+              <div class="period-card__head">
+                <div class="period-card__head-text">
+                  <p class="period-card__name">&nbsp;</p>
+                  <p class="period-card__temp">&nbsp;</p>
+                </div>
+              </div>
+              <p class="period-card__short"></p>
+              <p class="period-card__comparison"></p>
+            </div>
+            <div class="period-card">
+              <div class="period-card__head">
+                <div class="period-card__head-text">
+                  <p class="period-card__name">&nbsp;</p>
+                  <p class="period-card__temp">&nbsp;</p>
+                </div>
+              </div>
+              <p class="period-card__short"></p>
+              <p class="period-card__comparison"></p>
+            </div>
+          </div>
+          <p class="records-source"></p>
+        </div>
+
+        <div id="periods-content" hidden>
+          <div
+            class="period-strip"
+            id="period-strip"
+            role="list"
+            tabindex="0"
+            aria-labelledby="periods-heading"
+          ></div>
+          <p class="records-source" id="records-source"></p>
+        </div>
       </section>
 
       <section
@@ -204,8 +282,21 @@
         hidden
       >
         <div class="panel__head">
-          <h2 id="chart-heading" class="panel__title">Hourly grid forecast</h2>
+          <h2 id="chart-heading" class="panel__title" tabindex="-1">Hourly grid forecast</h2>
           <p class="panel__sub" id="chart-subtitle"></p>
+        </div>
+
+        <div class="status-banner" id="chart-note" hidden>
+          <p class="status-banner__text" id="chart-note-text" role="status"></p>
+          <button
+            type="button"
+            class="btn btn--secondary btn--compact"
+            id="chart-note-retry"
+            aria-describedby="chart-heading"
+            hidden
+          >
+            Try again
+          </button>
         </div>
 
         <div id="chart-skeleton" class="chart-skeleton" hidden>
@@ -215,7 +306,7 @@
           <div class="chart-skeleton__row chart-skeleton__row--precipitation" aria-hidden="true"></div>
         </div>
 
-        <div id="chart-well" hidden>
+        <div id="chart-content" hidden>
           <p class="chart-scroll-hint" id="chart-scroll-hint">
             Point at or tap a chart to select an hour. Scroll sideways for the full timeline.
           </p>
@@ -454,18 +545,34 @@
         hidden
       >
         <div class="panel__head">
-          <h2 id="discussion-heading" class="panel__title">Forecast discussion</h2>
+          <h2 id="discussion-heading" class="panel__title" tabindex="-1">Forecast discussion</h2>
           <p class="panel__sub" id="discussion-subtitle">
             Area Forecast Discussion (AFD) · local NWS office
           </p>
         </div>
 
-        <p class="discussion-status" id="discussion-status" role="status" aria-live="polite" hidden></p>
+        <div class="status-banner" id="discussion-note" hidden>
+          <p class="status-banner__text" id="discussion-note-text" role="status"></p>
+          <button
+            type="button"
+            class="btn btn--secondary btn--compact"
+            id="discussion-note-retry"
+            aria-describedby="discussion-heading"
+            hidden
+          >
+            Try again
+          </button>
+        </div>
 
-        <p class="discussion-meta" id="discussion-meta" hidden></p>
+        <p class="status-banner status-banner--loading" id="discussion-skeleton" hidden>
+          Loading forecast discussion…
+        </p>
 
-        <div class="discussion-sections" id="discussion-sections" hidden></div>
-        <div class="discussion-raw discussion-text" id="discussion-raw" hidden></div>
+        <div id="discussion-content" hidden>
+          <p class="discussion-meta" id="discussion-meta" hidden></p>
+          <div class="discussion-sections" id="discussion-sections" hidden></div>
+          <div class="discussion-raw discussion-text" id="discussion-raw" hidden></div>
+        </div>
       </section>
     </main>
 

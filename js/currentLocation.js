@@ -10,6 +10,8 @@
   const STORAGE_KEY = "better-weather-location";
   /** Coming back to the tab refreshes a forecast older than this. */
   const REFRESH_AFTER_MS = 10 * 60000;
+  /** How long a location still loading waits for the lookup of another. */
+  const MAX_HOLD_MS = 15000;
   /** For forecasts, which go out of date: never use or keep a copy the browser saved. */
   const ALWAYS_FRESH = { cache: "no-store" };
 
@@ -42,8 +44,10 @@
   /**
    * Requests that become outdated together. After cancel, none of their replies reach
    * a part's show or fail, even one that had already arrived.
+   * @param {function} fetch
+   * @param {function(): Promise} [whenReady] - when replies can be passed on
    */
-  function makeRequests(fetch) {
+  function makeRequests(fetch, whenReady) {
     const canceling = new AbortController();
     const signal = canceling.signal;
 
@@ -82,19 +86,17 @@
      * Get a part's data, then show it, or call its fail if either goes wrong.
      * @param {object} part - {get(request, load), show(data, load), fail(error, load)}
      * @param {object} [load] - passed on to the part
-     * @returns {Promise} what show returns. Rejects only if the part has no fail.
      */
     function run(part, load) {
-      return new Promise(function (resolve) {
+      new Promise(function (resolve) {
         resolve(signal.aborted ? null : part.get(request, load));
       })
+        .finally(whenReady)
         .then(function (data) {
-          return signal.aborted ? null : part.show(data, load);
+          if (!signal.aborted) part.show(data, load);
         })
         .catch(function (err) {
-          if (signal.aborted) return null;
-          if (!part.fail) throw err;
-          return part.fail(err, load);
+          if (!signal.aborted) part.fail(err, load);
         });
     }
 
@@ -109,11 +111,15 @@
   /**
    * Sections and callbacks receive the load, or refresh, they are for:
    * - location: {lat, lon, zip, city, state}
-   * - isRefresh: whether the forecast on the page is for this location already
+   * - isRepeat: whether this location was the last one loaded too, so not a new choice
+   * - isRefresh: whether the page shows something for this location already
    * - points: what NWS has for the location, from when it is found
-   * - getMore(part): only for sections. Gets and shows more data, at any time. The part
-   *   has get, show and fail, as a section does. Does nothing once it is outdated. With
-   *   retryOnReturn, a part that failed is requested again on the next return to the tab.
+   * Sections also receive:
+   * - updatedAt: when the section last showed new data for this location, in milliseconds,
+   *   or null if it hasn't
+   * - getMore(part): gets and shows more data, at any time. The part has get, show and
+   *   fail, as a section does. Does nothing once it is outdated. With retryOnReturn, a
+   *   part that failed is requested again on the next return to the tab.
    *
    * A new location makes everything before it outdated. A refresh only does so section by
    * section, as each one's new data arrives, so one that fails changes nothing.
@@ -123,19 +129,29 @@
    * @param {Geolocation} options.geolocation
    * @param {Storage|null} options.storage - localStorage, or null if it is blocked
    * @param {function(): number} options.now - the time in milliseconds
-   * @param {object[]} options.sections - each {get(request, load), show(data, load),
-   *   fail(error, load)}. The load waits for a section without fail, and fails if it does.
-   *   A show that returns false makes the next return to the tab refresh.
-   * @param {function(load)} options.onStart
-   * @param {function(load)} options.onFound - before the sections' requests. Can throw.
-   * @param {function(Error, load)} options.onFail
+   * @param {object[]} options.sections - each {start(load), get(request, load),
+   *   show(data, load), fail(error, load)}. Each loads and fails without the others. One
+   *   whose show throws has failed. start is called when a load or another try begins,
+   *   which can be before the location is found.
+   * @param {function(load)} options.onStart - before the sections' start
+   * @param {function(load)} options.onFound - before the sections' requests. Can throw if
+   *   the location can't be used.
+   * @param {function(Error|null, load)} options.onFail - if the location can't be loaded,
+   *   or with null after every section has failed
    * @param {function(load)} options.onFinish - after success or failure
    */
   function create(options) {
-    /** The latest search for a location, which the forecast on the page doesn't wait for. */
+    /** The latest search for a location, while it is on. */
     let search = null;
-    /** The latest load or refresh: {location, startedAt, isFinished, hasFailed}. */
+    /** Call each when there is no search on. */
+    const waiting = [];
+    /** The latest load or refresh: {load, startedAt, isFinished}. */
     let current = null;
+    /**
+     * Each section's progress for the current location: {section, updatedAt, isLoading,
+     * hasFailed, requests}. The requests are for its own data, from the latest try.
+     */
+    let progress = [];
     /**
      * Requests for the current location that aren't outdated, oldest first: {section,
      * requests, retries}. The section is null for those of the load itself. The retries
@@ -143,8 +159,31 @@
      */
     let active = [];
 
+    /**
+     * Until the lookup of a new location ends, the last one's replies wait: if it is found
+     * they are dropped, and if not they are still needed.
+     */
+    function whenNotSearching() {
+      if (!search) return null;
+      return new Promise(function (resolve) {
+        const timer = setTimeout(resolve, MAX_HOLD_MS);
+        waiting.push(function () {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+
+    function endSearch() {
+      search = null;
+      waiting.splice(0).forEach(function (resolve) {
+        resolve();
+      });
+    }
+
     function addRequests(section) {
-      const added = { section: section, requests: makeRequests(options.fetch), retries: [] };
+      const requests = makeRequests(options.fetch, whenNotSearching);
+      const added = { section: section, requests: requests, retries: [] };
       active.push(added);
       return added;
     }
@@ -174,19 +213,11 @@
                 runMore(added, part, load);
               });
             }
-            return part.fail(err, load);
+            part.fail(err, load);
           },
         },
         load
       );
-    }
-
-    function retryFailed() {
-      active.forEach(function (each) {
-        each.retries.splice(0).forEach(function (retry) {
-          retry();
-        });
-      });
     }
 
     function cancelAll() {
@@ -194,6 +225,91 @@
         each.requests.cancel();
       });
       active = [];
+    }
+
+    function hasShownAny() {
+      return progress.some(function (each) {
+        return each.updatedAt !== null;
+      });
+    }
+
+    function haveAllFailed() {
+      return progress.every(function (each) {
+        return each.hasFailed;
+      });
+    }
+
+    function sectionLoad(each) {
+      return Object.assign({}, current.load, { updatedAt: each.updatedAt });
+    }
+
+    function startSection(each) {
+      /* A try that this one replaces */
+      if (each.isLoading && each.requests) each.requests.cancel();
+      each.isLoading = true;
+      each.hasFailed = false;
+      each.requests = null;
+      each.section.start(sectionLoad(each));
+    }
+
+    function failSection(each, err, load) {
+      each.isLoading = false;
+      each.hasFailed = true;
+      each.section.fail(err, load);
+    }
+
+    function requestSection(each) {
+      const section = each.section;
+      const added = addRequests(section);
+      const load = sectionLoad(each);
+      load.getMore = function (part) {
+        runMore(added, part, load);
+      };
+      each.requests = added.requests;
+      added.requests.run(
+        {
+          get: section.get,
+          show: function (data) {
+            section.show(data, load);
+            replaceEarlier(added);
+            each.updatedAt = options.now();
+            each.isLoading = false;
+            finishIfDone();
+          },
+          fail: function (err) {
+            failSection(each, err, load);
+            finishIfDone();
+          },
+        },
+        load
+      );
+    }
+
+    /** End the load once no section is loading. Another try afterwards doesn't end it again. */
+    function finishIfDone() {
+      const isLoading = progress.some(function (each) {
+        return each.isLoading;
+      });
+      if (current.isFinished || isLoading) return;
+      current.isFinished = true;
+      if (haveAllFailed()) options.onFail(null, current.load);
+      options.onFinish(current.load);
+    }
+
+    function retrySection(each) {
+      if (!each.hasFailed) return;
+      startSection(each);
+      requestSection(each);
+    }
+
+    /** Try again each section, or more for one, that failed. */
+    function retryFailed() {
+      active.forEach(function (each) {
+        each.retries.splice(0).forEach(function (retry) {
+          retry();
+        });
+      });
+      progress.forEach(retrySection);
     }
 
     function save(location) {
@@ -214,68 +330,33 @@
       }
     }
 
-    function start(location, isRefresh) {
-      if (!isRefresh) cancelAll();
+    function start(location, isRepeat) {
+      const isRefresh = isRepeat && hasShownAny();
+      if (!isRefresh) {
+        cancelAll();
+        progress = options.sections.map(function (section) {
+          return {
+            section: section,
+            updatedAt: null,
+            isLoading: false,
+            hasFailed: false,
+            requests: null,
+          };
+        });
+      }
       const own = addRequests(null);
       replaceEarlier(own);
-      const status = {
+      const load = {
         location: location,
-        startedAt: options.now(),
-        isFinished: false,
-        hasFailed: false,
+        isRepeat: isRepeat,
+        isRefresh: isRefresh,
+        /* For trying a section again after a refresh that can't get new ones */
+        points: isRefresh ? current.load.points : null,
       };
-      current = status;
-      const load = { location: location, isRefresh: isRefresh, points: null };
-
-      function finish(hasFailed) {
-        status.isFinished = true;
-        status.hasFailed = hasFailed;
-      }
-
-      function fail(err) {
-        finish(true);
-        options.onFail(err, load);
-        options.onFinish(load);
-      }
-
-      function loadSection(section) {
-        const added = addRequests(section);
-        const sectionLoad = Object.assign({}, load, {
-          getMore: function (part) {
-            runMore(added, part, sectionLoad);
-          },
-        });
-        const part = {
-          get: section.get,
-          show: function (data) {
-            replaceEarlier(added);
-            return section.show(data, sectionLoad);
-          },
-          fail: section.fail,
-        };
-        return added.requests.run(part, sectionLoad);
-      }
-
-      function loadSections() {
-        const required = [];
-        options.sections.forEach(function (section) {
-          const shown = loadSection(section);
-          if (!section.fail) required.push(shown);
-        });
-        own.requests.run({
-          get: function () {
-            return Promise.all(required);
-          },
-          show: function (results) {
-            save(location);
-            finish(results.includes(false));
-            options.onFinish(load);
-          },
-          fail: fail,
-        });
-      }
+      current = { load: load, startedAt: options.now(), isFinished: false };
 
       options.onStart(load);
+      progress.forEach(startSection);
       own.requests.run({
         get: function (request) {
           const position = query({ lat: location.lat, lon: location.lon });
@@ -284,13 +365,26 @@
         show: function (points) {
           load.points = points;
           options.onFound(load);
-          loadSections();
+          save(location);
+          progress.forEach(requestSection);
         },
-        fail: fail,
+        fail: function (err) {
+          progress.forEach(function (each) {
+            failSection(each, err, sectionLoad(each));
+          });
+          current.isFinished = true;
+          options.onFail(err, load);
+          options.onFinish(load);
+        },
       });
     }
 
-    /** Find a location, then load it. The current one stays until then. */
+    /** Load the current location again, all of it. */
+    function startAgain() {
+      start(current.load.location, true);
+    }
+
+    /** Find a location, then load it. What is on the page stays until then. */
     function find(get, onFail) {
       if (search) search.cancel();
       search = makeRequests(options.fetch);
@@ -298,8 +392,12 @@
         get: get,
         show: function (found) {
           start(makeLocation(found), false);
+          endSearch();
         },
-        fail: onFail,
+        fail: function (err) {
+          onFail(err);
+          endSearch();
+        },
       });
     }
 
@@ -337,14 +435,28 @@
         }, onFail);
       },
 
+      /** Load everything for the current location again, after a load or refresh failed. */
+      retry: function () {
+        if (current && current.isFinished) startAgain();
+      },
+
+      /** @param {object} section - one of options.sections. Does nothing unless it failed. */
+      retrySection: function (section) {
+        progress
+          .filter(function (each) {
+            return each.section === section;
+          })
+          .forEach(retrySection);
+      },
+
       /**
-       * When the visitor returns, refresh if the forecast is old or failed. If not, only
-       * request again the parts that failed and have retryOnReturn.
+       * When the visitor returns, load everything again if it is old or it all failed. If
+       * not, only try again the sections that failed, and parts that have retryOnReturn.
        */
       refreshIfNeeded: function () {
-        if (!current || !current.isFinished) return;
+        if (!current) return;
         const isOld = options.now() - current.startedAt >= REFRESH_AFTER_MS;
-        if (isOld || current.hasFailed) start(current.location, true);
+        if (current.isFinished && (isOld || haveAllFailed())) startAgain();
         else retryFailed();
       },
     };

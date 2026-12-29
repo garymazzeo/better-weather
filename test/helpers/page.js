@@ -2,6 +2,9 @@
 
 /** A stand-in for the page, to run js/app.js in Node. Not a test itself. */
 
+/* For the times on the page, which are the visitor's */
+process.env.TZ = "America/New_York";
+
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -67,9 +70,10 @@ function element(page) {
     querySelectorAll: () => [],
     focus: () => (page.focused = el),
     showModal: () => (el.open = true),
+    /* As in a browser, the event comes later */
     close() {
       el.open = false;
-      el.fire("close");
+      setImmediate(() => el.fire("close"));
     },
   };
   /* Setting innerHTML removes what was inside */
@@ -137,7 +141,8 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
       removeItem: (key) => void stored.delete(key),
     },
     setInterval: (fn) => repeating.push(fn),
-    setTimeout,
+    /* A request that a test leaves unanswered doesn't hold up the end of the tests */
+    setTimeout: (...args) => setTimeout(...args).unref(),
     clearTimeout,
     AbortController,
     navigator: {},
@@ -170,6 +175,10 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
   return {
     get,
     document,
+    async closeDialog() {
+      get("btn-close-location").fire("click");
+      await settle();
+    },
     /** Come back to the tab after some minutes away. */
     returnAfter(minutes) {
       clock.now += minutes * 60000;
@@ -181,15 +190,21 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
       repeating.forEach((fn) => fn());
     },
     requestCount: () => pending.length,
+    /** The unanswered requests, oldest first: for NWS, without its address. */
+    requests: () => pending.map(({ url }) => url.replace(/^.*api\.weather\.gov\//, "")),
     /** What the browser saved, or undefined. */
     saved: (key) => stored.get(key),
-    async answer(part, data, ok) {
-      const index = pending.findIndex(({ url }) => url.includes(part));
+    /** For an address that others start with. */
+    answerExactly(end, data, ok) {
+      return this.answer(end, data, ok, (url) => url.endsWith(end));
+    },
+    async answer(part, data, ok, matches = (url) => url.includes(part)) {
+      const index = pending.findIndex(({ url }) => matches(url));
       assert.notEqual(index, -1, `no request for ${part}`);
       pending.splice(index, 1)[0].answer(data, ok);
       await settle();
     },
-    /** Finish the forecast, successfully or not, so the page accepts another place. */
+    /** Fail At a glance. */
     async failForecast(office) {
       await this.answer(`gridpoints/${office}/1,1/forecast`, { error: "Unavailable" }, false);
     },
