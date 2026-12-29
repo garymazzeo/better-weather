@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/nws_lib.php';
 
 header('Content-Type: application/json; charset=utf-8');
+better_weather_no_store();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     better_weather_json_error(405, 'Method not allowed');
