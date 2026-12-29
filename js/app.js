@@ -23,7 +23,7 @@
   let chartTimeZone = "UTC";
   /** Finds, loads, refreshes and saves the location; from js/currentLocation.js. */
   let currentLocation = null;
-  /** Saves, reuses and requests the periods' records; from js/records.js. */
+  /** Saves, reuses and requests the periods' records and averages; from js/records.js. */
   let periodRecords = null;
   /** While looking up or loading a place, when the location controls do nothing. */
   let isLoading = false;
@@ -1081,7 +1081,7 @@
     hero.hidden = isCompact;
   }
 
-  /** Returns each card's record line, for showRecords to fill in. */
+  /** Returns each card's bottom line, for showRecords to fill in. */
   function renderPeriodCards(container, forecastGeo) {
     container.innerHTML = "";
     const props = forecastGeo.properties || {};
@@ -1125,18 +1125,19 @@
       short.textContent = content.forecast;
 
       /* Empty for now, but there from the start so the cards don't grow */
-      const record = document.createElement("p");
-      record.className = "period-card__record";
+      const comparison = document.createElement("p");
+      comparison.className = "period-card__comparison";
 
       card.appendChild(short);
-      card.appendChild(record);
+      card.appendChild(comparison);
       container.appendChild(card);
-      return record;
+      return comparison;
     });
   }
 
   /**
-   * Add record highs and lows to the period cards. The forecast is fine without them.
+   * Add the line about the record or average to the period cards. The forecast is fine
+   * without it.
    * @param {HTMLElement[]} lines - from renderPeriodCards
    */
   function showRecords(load, gridGeo, forecastGeo, lines) {
@@ -1157,14 +1158,19 @@
         el.classList.toggle("records-fade-in", update.isFresh);
       }
       $("section-periods").classList.toggle("records-loading", update.isLoading);
+      let hasAverages = false;
       periods.forEach(function (period, i) {
-        const record = records && BetterWeatherRecords.find(period, records);
-        const content = BetterWeatherPeriodCard.describe(period, record);
-        setText(lines[i], content.record);
-        lines[i].classList.toggle("period-card__record--near", content.isNearRecord);
+        const facts = records && BetterWeatherRecords.find(period, records);
+        if (facts && facts.average !== null) hasAverages = true;
+        const content = BetterWeatherPeriodCard.describe(period, facts);
+        setText(lines[i], content.comparison);
+        lines[i].classList.toggle("period-card__comparison--near-record", content.isNearRecord);
       });
       const station = records && BetterWeatherRecords.stationFacts(records);
-      setText($("records-source"), station ? BetterWeatherPeriodCard.describeSource(station) : "");
+      setText(
+        $("records-source"),
+        station ? BetterWeatherPeriodCard.describeSource(station, hasAverages) : ""
+      );
     });
   }
 

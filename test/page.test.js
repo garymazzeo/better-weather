@@ -213,8 +213,9 @@ const DAYS = {
 };
 const ANN_ARBOR = { name: "Ann Arbor", ll: [-83.78, 42.29] };
 const CHICAGO = { name: "Chicago", ll: [-87.62, 41.89] };
-const FROM_ANN_ARBOR = "Records from Ann Arbor, 1 mile away · since 1901";
-const FROM_CHICAGO = "Records from Chicago, 1 mile away · since 1901";
+const FROM_ANN_ARBOR =
+  "Averages (1991–2020) and records (since 1901) from Ann Arbor, 1 mile away";
+const FROM_CHICAGO = "Averages (1991–2020) and records (since 1901) from Chicago, 1 mile away";
 
 const answerStation = (page, { name, ll }) => {
   const range = ["1901-01-01", "2026-12-28"];
@@ -222,9 +223,16 @@ const answerStation = (page, { name, ll }) => {
     meta: [{ name, ll, elev: 850, sids: [name + " 2"], valid_daterange: [range, range] }],
   });
 };
-const answerRecords = (page) => {
+/** Records and averages are requested in that order. */
+const answerOnlyRecords = (page, high = "41", low = "28") => {
   const both = (value) => ["12-29", "12-30"].map((date) => [[value, "2015-" + date], "120"]);
-  return page.answer("StnData", { smry: [both("41"), both("28")] });
+  return page.answer("StnData", { smry: [both(high), both(low)] });
+};
+const answerAverages = (page) =>
+  page.answer("StnData", { data: [["2026-12-29", "34", "20"], ["2026-12-30", "34", "20"]] });
+const answerRecords = async (page, high, low) => {
+  await answerOnlyRecords(page, high, low);
+  await answerAverages(page);
 };
 const answerNoStation = async (page) => {
   await page.answer("StnMeta", { meta: [] });
@@ -336,18 +344,52 @@ test("a location without records doesn't show where the last one's came from", a
 /** All the text in an element, in order. */
 const texts = (el) => [el.textContent, ...el.children.flatMap(texts)].filter(Boolean);
 
-test("the cards show the forecast right away, and each record once it arrives", async () => {
+test("the cards show the forecast right away, and each line once records and averages arrive", async () => {
   const page = await openForecast();
   const cards = page.get("period-strip").children;
   assert.deepEqual(cards.map(texts), [["Today", "40°", "Sunny"], ["Tonight", "27°", "Clear"]]);
   assert.deepEqual(cards.map((card) => card.classList.contains("period-card--night")), [false, true]);
 
   await answerStation(page, ANN_ARBOR);
-  await answerRecords(page);
+  await answerOnlyRecords(page);
+  assert.deepEqual(cards.map(texts), [["Today", "40°", "Sunny"], ["Tonight", "27°", "Clear"]]);
+  assert.ok(isLoadingRecords(page));
+  await answerAverages(page);
   assert.deepEqual(cards.map(texts), [
     ["Today", "40°", "Sunny", "Near record high 41° (2015)"],
     ["Tonight", "27°", "Clear", "Below record low 28° (2015)"],
   ]);
   const lines = cards.map((card) => card.children.at(-1));
-  assert.ok(lines.every((line) => line.classList.contains("period-card__record--near")));
+  assert.ok(lines.every((line) => line.classList.contains("period-card__comparison--near-record")));
+});
+
+const lineTexts = (page) => page.get("period-strip").children.map((card) => card.children.at(-1).textContent);
+
+test("a forecast that isn't near a record is compared with the average", async () => {
+  const page = await openForecast();
+  await answerStation(page, ANN_ARBOR);
+  await answerRecords(page, "58", "-10");
+  assert.deepEqual(lineTexts(page), ["6° above average", "7° above average"]);
+  assert.equal(source(page), FROM_ANN_ARBOR);
+});
+
+test("averages that fail leave the records, and are requested again on return", async () => {
+  const page = await openForecast();
+  await answerStation(page, ANN_ARBOR);
+  await answerOnlyRecords(page, "58", "-10");
+  await answerDown(page, "StnData");
+  const recordsOnly = ["Record high 58° (2015)", "Record low -10° (2015)"];
+  assert.deepEqual(lineTexts(page), recordsOnly);
+  assert.equal(source(page), "Records from Ann Arbor, 1 mile away · since 1901");
+  assert.equal(page.get("status-banner").textContent, "");
+  assert.ok(!isLoadingRecords(page));
+
+  page.returnAfter(1);
+  assert.deepEqual(lineTexts(page), recordsOnly);
+  await answerStation(page, ANN_ARBOR);
+  await answerRecords(page, "58", "-10");
+  assert.deepEqual(lineTexts(page), ["6° above average", "7° above average"]);
+  assert.equal(source(page), FROM_ANN_ARBOR);
+  page.returnAfter(1);
+  assert.equal(page.requestCount(), 0);
 });

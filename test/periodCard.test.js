@@ -43,7 +43,7 @@ test("a card has the period's name, icon, temperature and forecast", () => {
     isNight: false,
     temperature: "40°",
     forecast: "Mostly Sunny",
-    record: "",
+    comparison: "",
     isNearRecord: false,
   });
   assert.deepEqual({ ...describe(night) }, {
@@ -52,7 +52,7 @@ test("a card has the period's name, icon, temperature and forecast", () => {
     isNight: true,
     temperature: "27°",
     forecast: "Mostly Clear",
-    record: "",
+    comparison: "",
     isNearRecord: false,
   });
 });
@@ -89,10 +89,10 @@ test("a period without a name is called Period", () => {
 });
 
 test("without a day or night value, the icon, color and record all go by the name", () => {
-  const record = { value: 30, year: "1983" };
+  const facts = { record: { value: 30, year: "1983" }, average: null };
   const card = (name, isDaytime) => {
-    const { icon, isNight, record: text } = describe({ ...night, name, isDaytime }, record);
-    return [icon, isNight, text];
+    const { icon, isNight, comparison } = describe({ ...night, name, isDaytime }, facts);
+    return [icon, isNight, comparison];
   };
   const asNight = ["clearNight", true, "Below record low 30° (1983)"];
   const asDay = ["clear", false, "Near record high 30° (1983)"];
@@ -133,10 +133,10 @@ test("clear and partly cloudy nights have no sun", () => {
   assert.equal(icon("Cloudy"), "cloudy");
 });
 
-test("the record line says when the forecast is near, ties or passes the record", () => {
+test("without an average, the line has the record, and says when the forecast is near, ties or passes it", () => {
   const line = (period, temperature, record) => {
-    const card = describe({ ...period, temperature }, record);
-    return [card.record, card.isNearRecord];
+    const card = describe({ ...period, temperature }, { record, average: null });
+    return [card.comparison, card.isNearRecord];
   };
   const high = { value: 61, year: "2015" };
   assert.deepEqual(line(day, 40, high), ["Record high 61° (2015)", false]);
@@ -152,15 +152,57 @@ test("the record line says when the forecast is near, ties or passes the record"
   assert.deepEqual(line(night, -11, low), ["Below record low -10° (1983)", true]);
 });
 
-test("the record line is empty without a record, or a temperature in Fahrenheit", () => {
-  const record = { value: 41, year: "2015" };
-  for (const [period, found] of [
+test("the line compares the forecast with the average, in whole degrees", () => {
+  const line = (period, temperature, average) => {
+    const record = { value: period.isDaytime ? 90 : -40, year: "2019" };
+    const card = describe({ ...period, temperature }, { record, average });
+    return [card.comparison, card.isNearRecord];
+  };
+  assert.deepEqual(line(day, 40, 34), ["6° above average", false]);
+  assert.deepEqual(line(day, 38, 34), ["4° above average", false]);
+  assert.deepEqual(line(day, 37, 34), ["Near average", false]);
+  assert.deepEqual(line(day, 34, 34), ["Near average", false]);
+  assert.deepEqual(line(day, 31, 34), ["Near average", false]);
+  assert.deepEqual(line(day, 30, 34), ["4° below average", false]);
+  assert.deepEqual(line(night, 41, 20), ["21° above average", false]);
+  assert.deepEqual(line(night, 4, 0), ["4° above average", false]);
+  assert.deepEqual(line(night, 3, 0), ["Near average", false]);
+  assert.deepEqual(line(night, -5, -2), ["Near average", false]);
+  assert.deepEqual(line(night, -6, -2), ["4° below average", false]);
+});
+
+test("the record wins over the average when the forecast is near, ties or passes it", () => {
+  const line = (period, temperature, record, average) => {
+    const card = describe({ ...period, temperature }, { record, average });
+    return [card.comparison, card.isNearRecord];
+  };
+  const high = { value: 65, year: "2016" };
+  assert.deepEqual(line(day, 61, high, 34), ["27° above average", false]);
+  assert.deepEqual(line(day, 62, high, 34), ["Near record high 65° (2016)", true]);
+  assert.deepEqual(line(day, 65, high, 34), ["Ties record high 65° (2016)", true]);
+  assert.deepEqual(line(day, 66, high, 34), ["Above record high 65° (2016)", true]);
+  assert.deepEqual(line(day, 68, high, 34), ["Above record high 65° (2016)", true]);
+  assert.deepEqual(line(day, 69, high, 34), ["Above record high 65° (2016)", true]);
+  assert.deepEqual(line(day, 62, high, 62), ["Near record high 65° (2016)", true]);
+  const low = { value: -10, year: "1983" };
+  assert.deepEqual(line(night, -6, low, 20), ["26° below average", false]);
+  assert.deepEqual(line(night, -7, low, 20), ["Near record low -10° (1983)", true]);
+  assert.deepEqual(line(night, -10, low, 20), ["Ties record low -10° (1983)", true]);
+  assert.deepEqual(line(night, -11, low, 20), ["Below record low -10° (1983)", true]);
+  assert.deepEqual(line(night, -13, low, 20), ["Below record low -10° (1983)", true]);
+  assert.deepEqual(line(night, -14, low, 20), ["Below record low -10° (1983)", true]);
+});
+
+test("the line is empty without a record or average, or a temperature in Fahrenheit", () => {
+  const found = { record: { value: 41, year: "2015" }, average: 34 };
+  for (const [period, facts] of [
     [day, null],
-    [{ ...day, temperature: null }, record],
-    [{ ...day, temperatureUnit: "C" }, record],
+    [day, { record: null, average: null }],
+    [{ ...day, temperature: null }, found],
+    [{ ...day, temperatureUnit: "C" }, found],
   ]) {
-    const card = describe(period, found);
-    assert.equal(card.record, "");
+    const card = describe(period, facts);
+    assert.equal(card.comparison, "");
     assert.equal(card.isNearRecord, false);
   }
 });
@@ -175,5 +217,22 @@ test("the source line says where the records come from, how far away, and since 
   assert.equal(
     describeSource({ name: "DTW Area", miles: 19.3, isOfficial: true, since: "1874" }),
     "Records from Dtw Area, 19 miles away (nearest official NWS climate site) · since 1874"
+  );
+});
+
+test("the source line names the averages too when they are shown", () => {
+  const station = { name: "CHICAGO MIDWAY AP", miles: 10.2, isOfficial: false, since: "1928" };
+  assert.equal(
+    describeSource(station, true),
+    "Averages (1991–2020) and records (since 1928) from Chicago Midway Ap, 10 miles away"
+  );
+  assert.equal(
+    describeSource({ ...station, name: "DTW Area", isOfficial: true }, true),
+    "Averages (1991–2020) and records (since 1928) from Dtw Area, 10 miles away" +
+      " (nearest official NWS climate site)"
+  );
+  assert.equal(
+    describeSource(station, false),
+    "Records from Chicago Midway Ap, 10 miles away · since 1928"
   );
 });

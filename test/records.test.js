@@ -69,11 +69,29 @@ const complete = [
   [row("-12", "1983-12-23"), row("-10", "1983-12-24")],
 ];
 
-/** Fake ACIS. Looks up records by station id, and notes which were asked for. */
-function acis({ stations = [], sites = [], records = {} }) {
+const NO_DATA = { error: "no data available" };
+/** Averages of 34 and 20 for each date asked for. */
+function everyDate({ sdate, edate }) {
+  const data = [];
+  for (let time = Date.parse(sdate); time <= Date.parse(edate); time += 86400000) {
+    data.push([new Date(time).toISOString().slice(0, 10), "34", "20"]);
+  }
+  return { data };
+}
+const isForAverages = (params) => !!params.elems[0].normal;
+
+/**
+ * Fake ACIS. Looks up records by station id, and notes which were asked for. Every station
+ * has averages, except those with a reply, or a function that makes one, in averages.
+ */
+function acis({ stations = [], sites = [], records = {}, averages = {} }) {
   const asked = [];
   const request = async (method, params) => {
     if (method === "StnMeta") return { meta: params.bbox ? stations : sites };
+    if (isForAverages(params)) {
+      const reply = averages[params.sid] || everyDate;
+      return typeof reply === "function" ? reply(params) : reply;
+    }
     asked.push(params);
     return records[params.sid] ? { smry: records[params.sid] } : { error: "no data" };
   };
@@ -137,9 +155,10 @@ test("a day has the record high, and a night the low of the date it ends", async
     records: { "CAMPUS 2": complete },
   });
   const records = await load(request, place, [day, night]);
-  assert.deepEqual({ ...find(day, records) }, { value: 61, year: "2015" });
-  assert.deepEqual({ ...find(night, records) }, { value: -10, year: "1983" });
-  assert.equal(find({ ...day, startTime: "2027-01-05T06:00:00-05:00" }, records), null);
+  assert.deepEqual({ ...find(day, records).record }, { value: 61, year: "2015" });
+  assert.deepEqual({ ...find(night, records).record }, { value: -10, year: "1983" });
+  const later = find({ ...day, startTime: "2027-01-05T06:00:00-05:00" }, records);
+  assert.deepEqual({ ...later }, { record: null, average: null });
 });
 
 test("without a day or night value, the name decides which record and date to use", async () => {
@@ -151,8 +170,8 @@ test("without a day or night value, the name decides which record and date to us
   const tonight = { ...night, name: "Tonight", isDaytime: null };
   const records = await load(request, place, [today, tonight]);
   assert.deepEqual([...asked[0].elems[0].groupby], ["year", "12-23", "12-24"]);
-  assert.deepEqual({ ...find(today, records) }, { value: 61, year: "2015" });
-  assert.deepEqual({ ...find(tonight, records) }, { value: -10, year: "1983" });
+  assert.deepEqual({ ...find(today, records).record }, { value: 61, year: "2015" });
+  assert.deepEqual({ ...find(tonight, records).record }, { value: -10, year: "1983" });
 });
 
 /** Fake localStorage. */
@@ -175,12 +194,12 @@ test("reloading on the same day shows the saved records without any requests", a
   await load(request, place, [day, night], storage);
 
   const saved = loadSaved(place, [day, night], storage);
-  assert.deepEqual({ ...find(day, saved) }, { value: 61, year: "2015" });
-  assert.deepEqual({ ...find(night, saved) }, { value: -10, year: "1983" });
+  assert.deepEqual({ ...find(day, saved).record }, { value: 61, year: "2015" });
+  assert.deepEqual({ ...find(night, saved).record }, { value: -10, year: "1983" });
   assert.equal(stationFacts(saved).name, "CAMPUS");
 
   const records = await load(noRequests, place, [day, night], storage);
-  assert.deepEqual({ ...find(night, records) }, { value: -10, year: "1983" });
+  assert.deepEqual({ ...find(night, records).record }, { value: -10, year: "1983" });
 });
 
 /* Each station's records are all from one year, which shows where a record came from */
@@ -204,7 +223,7 @@ function twoStations() {
   });
   const methods = [];
   const request = (method, params) => {
-    methods.push(method);
+    methods.push(method === "StnData" && isForAverages(params) ? "averages" : method);
     return fake.request(method, params);
   };
   return { ...fake, request, methods };
@@ -213,7 +232,7 @@ function twoStations() {
 /** The year of each period's record, or null where there is none. */
 const years = (records, periods) =>
   periods.map((period) => {
-    const record = records && find(period, records);
+    const record = records && find(period, records).record;
     return record ? record.year : null;
   });
 
@@ -236,7 +255,7 @@ test("the next day, requests only the new date, from the saved station, across N
   const { request, methods, asked } = twoStations();
   const records = await load(request, place, periods, storage);
   assert.deepEqual(years(records, periods), ["1901", "1901", "1901"]);
-  assert.deepEqual(methods, ["StnData"]);
+  assert.deepEqual(methods, ["StnData", "averages"]);
   assert.equal(asked[0].sid, "CAMPUS 2");
   assert.equal(asked[0].edate, "2026-12-29");
   assert.deepEqual([...asked[0].elems[0].groupby], ["year", "01-01", "01-01"]);
@@ -259,7 +278,7 @@ test("a location within a mile uses the saved records, and one farther away does
 
   const { request, methods } = twoStations();
   await load(request, far, periods, storage);
-  assert.deepEqual(methods, ["StnMeta", "StnData"]);
+  assert.deepEqual(methods, ["StnMeta", "StnData", "averages"]);
   assert.deepEqual(years(loadSaved(far, periods, storage), periods), ["1901"]);
   assert.equal(loadSaved(place, periods, storage), null, "keeps only the last location");
 });
@@ -268,7 +287,7 @@ test("short moves don't add up to a mile without a new search", async () => {
   const storage = await visited("2026-12-30");
   const { request, methods } = twoStations();
   await load(request, near, forecast("2026-12-31"), storage);
-  assert.deepEqual(methods, ["StnData"]);
+  assert.deepEqual(methods, ["StnData", "averages"]);
   assert.equal(loadSaved(far, forecast("2026-12-31"), storage), null);
 });
 
@@ -462,16 +481,9 @@ function rewrite(storage, change) {
   storage.setItem("better-weather-records", JSON.stringify(saved));
 }
 
-test("data saved without a version still works", async () => {
-  const storage = await visited("2026-12-30");
-  rewrite(storage, (saved) => delete saved.version);
+test("data saved by another version, so without averages, is thrown away and looked up again", async () => {
   const periods = forecast("2026-12-30");
-  assert.deepEqual(years(await load(noRequests, place, periods, storage), periods), ["1901"]);
-});
-
-test("data saved by another version is thrown away and looked up again", async () => {
-  const periods = forecast("2026-12-30");
-  for (const version of [0, 99]) {
+  for (const version of [undefined, 0, 1, 99]) {
     const storage = await visited("2026-12-30");
     rewrite(storage, (saved) => (saved.version = version));
     assert.equal(loadSaved(place, periods, storage), null);
@@ -479,7 +491,229 @@ test("data saved by another version is thrown away and looked up again", async (
 
     const { request, methods } = twoStations();
     await load(request, place, periods, storage);
-    assert.deepEqual(methods, ["StnMeta", "StnData"]);
+    assert.deepEqual(methods, ["StnMeta", "StnData", "averages"]);
     assert.deepEqual(years(await load(noRequests, place, periods, storage), periods), ["1901"]);
   }
+});
+
+/** The average for each period, or null where there is none. */
+const averagesOf = (records, periods) =>
+  periods.map((period) => (records ? find(period, records).average : null));
+const nightBefore = (date) => ({ isDaytime: false, endTime: date + "T06:00:00-05:00" });
+
+test("a day has the average high, and a night the average low of the date it ends", async () => {
+  const data = [
+    ["2026-12-29", "34", "20"],
+    ["2026-12-30", "33", "0"],
+    ["2026-12-31", "-1", "-12"],
+  ];
+  const { request } = acis({
+    stations: [campus],
+    records: { "CAMPUS 2": allRecords(1901) },
+    averages: { "CAMPUS 2": { data } },
+  });
+  const periods = [
+    dayOn("2026-12-29"),
+    nightBefore("2026-12-30"),
+    dayOn("2026-12-30"),
+    nightBefore("2026-12-31"),
+    dayOn("2026-12-31"),
+  ];
+  assert.deepEqual(averagesOf(await load(request, place, periods), periods), [34, 0, 33, -12, -1]);
+});
+
+test("averages are for 1991–2020 and only the forecast's dates, and are saved", async () => {
+  const storage = fakeStorage();
+  const periods = forecast("2026-12-31", "2027-01-01");
+  const asked = [];
+  const { request } = twoStations();
+  await load((method, params) => (asked.push(params), request(method, params)), place, periods, storage);
+  const params = asked.at(-1);
+  assert.deepEqual([params.sdate, params.edate], ["2026-12-31", "2027-01-01"]);
+  assert.deepEqual(params.elems.map(({ name, normal }) => [name, normal]), [["maxt", "91"], ["mint", "91"]]);
+  assert.deepEqual(averagesOf(await load(noRequests, place, periods, storage), periods), [34, 34]);
+});
+
+const missing = (...values) => ({ data: [["2026-12-30", ...values]] });
+const bothRecords = { "CAMPUS 2": allRecords(1901), "AIRPORT 2": allRecords(1902) };
+
+test("a station without averages is passed over for a nearby one with both", async () => {
+  const periods = forecast("2026-12-30");
+  for (const reply of [NO_DATA, missing("M", "M"), missing("34", "M"), { data: [] }]) {
+    const { request, names } = acis({
+      stations: [campus, airport],
+      records: bothRecords,
+      averages: { "CAMPUS 2": reply },
+    });
+    const records = await load(request, place, periods);
+    assert.deepEqual(names(), ["CAMPUS 2", "AIRPORT 2"]);
+    assert.equal(stationFacts(records).name, "AIRPORT");
+    assert.deepEqual(years(records, periods), ["1902"]);
+    assert.deepEqual(averagesOf(records, periods), [34]);
+  }
+});
+
+test("with no nearby station that has both, uses the nearest with records, and only those", async () => {
+  const periods = forecast("2026-12-30");
+  const storage = fakeStorage();
+  const { request } = acis({
+    stations: [campus, airport],
+    sites: [site("DTW")],
+    records: { ...bothRecords, "DTWthr 9": allRecords(1903) },
+    averages: { "CAMPUS 2": NO_DATA, "AIRPORT 2": NO_DATA },
+  });
+  const records = await load(request, place, periods, storage);
+  assert.equal(stationFacts(records).name, "CAMPUS");
+  assert.deepEqual(years(records, periods), ["1901"]);
+  assert.deepEqual(averagesOf(records, periods), [null]);
+  await load(noRequests, place, periods, storage);
+});
+
+test("averages from a station without records aren't used", async () => {
+  const periods = forecast("2026-12-30");
+  const { request } = acis({
+    stations: [campus, airport],
+    records: { "AIRPORT 2": allRecords(1902) },
+    averages: { "AIRPORT 2": NO_DATA },
+  });
+  const records = await load(request, place, periods);
+  assert.equal(stationFacts(records).name, "AIRPORT");
+  assert.deepEqual(averagesOf(records, periods), [null]);
+});
+
+test("the nearest official site is used even without averages", async () => {
+  const periods = forecast("2026-12-30");
+  const code = (name, lat) => station(name, lat, "1998-01-01", { sids: [name + " 3"] });
+  const { request } = acis({
+    stations: [code("DTW", 42.0), code("TOL", 41.6)],
+    sites: [site("DTW"), site("TOL")],
+    records: { "DTWthr 9": allRecords(1903), "TOLthr 9": allRecords(1904) },
+    averages: { "DTWthr 9": NO_DATA },
+  });
+  const records = await load(request, place, periods);
+  assert.deepEqual(years(records, periods), ["1903"]);
+  assert.deepEqual(averagesOf(records, periods), [null]);
+});
+
+test("nothing is shown until both the records and averages are here", async () => {
+  let answer;
+  const slow = () => new Promise((resolve) => (answer = resolve));
+  const { request } = acis({ stations: [campus], records: bothRecords, averages: { "CAMPUS 2": slow } });
+  const periods = forecast("2026-12-30");
+  const { updates, finished } = follow(create({ storage: null }), request, place, periods);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(states(updates), [FIRST]);
+  assert.equal(updates[0].records, null);
+  answer(missing("34", "20"));
+  await finished;
+  assert.deepEqual(averagesOf(updates[1].records, periods), [34]);
+});
+
+/** Fake ACIS with one station, whose averages fail until isDown is false. */
+function averagesDown(reply = failing) {
+  const state = { isDown: true };
+  const averages = (params) => (state.isDown ? reply() : everyDate(params));
+  const fake = acis({ stations: [campus], records: bothRecords, averages: { "CAMPUS 2": averages } });
+  return Object.assign(state, fake);
+}
+
+test("averages that fail leave the records, unsaved, and trying again gets both", async () => {
+  /* The service also reports some failures in a reply that otherwise succeeds */
+  for (const reply of [failing, async () => ({ error: "internal error" })]) {
+    const storage = fakeStorage();
+    const periods = forecast("2026-12-30");
+    const service = averagesDown(reply);
+    const { updates, finished, retry } = follow(create({ storage }), service.request, place, periods);
+    await assert.rejects(finished);
+    assert.deepEqual(states(updates), [FIRST, FRESH]);
+    assert.deepEqual(years(updates[1].records, periods), ["1901"]);
+    assert.deepEqual(averagesOf(updates[1].records, periods), [null]);
+    assert.equal(storage.text(), "");
+
+    await assert.rejects(retry());
+    service.isDown = false;
+    await retry();
+    assert.deepEqual(years(updates[4].records, periods), ["1901"], "still shown while trying again");
+    assert.deepEqual(states(updates.slice(-1)), [FRESH]);
+    assert.deepEqual(averagesOf(updates.at(-1).records, periods), [34]);
+    assert.deepEqual(averagesOf(loadSaved(place, periods, storage), periods), [34]);
+  }
+});
+
+test("after averages failed, a refresh requests them again", async () => {
+  const service = averagesDown();
+  const records = create({ storage: null });
+  const periods = forecast("2026-12-30");
+  await assert.rejects(follow(records, service.request, place, periods).finished);
+  service.isDown = false;
+  const { updates, finished } = follow(records, service.request, place, periods);
+  await finished;
+  assert.deepEqual(years(updates[0].records, periods), ["1901"]);
+  assert.deepEqual(averagesOf(updates.at(-1).records, periods), [34]);
+});
+
+test("averages that fail for a new date leave the saved ones and all the records", async () => {
+  const storage = await visited("2026-12-29", "2026-12-30");
+  const periods = forecast("2026-12-30", "2026-12-31");
+  const { updates, finished } = follow(create({ storage }), averagesDown().request, place, periods);
+  await assert.rejects(finished, /ACIS is down/);
+  assert.deepEqual(years(updates.at(-1).records, periods), ["1901", "1901"]);
+  assert.deepEqual(averagesOf(updates.at(-1).records, periods), [34, null]);
+  assert.doesNotMatch(storage.text(), /2026-12-31":/);
+});
+
+test("a failure while looking for a station with both leaves the nearest one's records", async () => {
+  const periods = forecast("2026-12-30");
+  const { request } = acis({
+    stations: [campus, airport],
+    records: bothRecords,
+    averages: { "CAMPUS 2": NO_DATA },
+  });
+  const partial = (method, params) => (params.sid === "AIRPORT 2" ? failing() : request(method, params));
+  const { updates, finished } = follow(create({ storage: null }), partial, place, periods);
+  await assert.rejects(finished, /ACIS is down/);
+  assert.deepEqual(years(updates.at(-1).records, periods), ["1901"]);
+});
+
+test("a 30-day search whose averages fail keeps the saved station, which has both", async () => {
+  const storage = await visited("2026-11-30", "2026-12-30");
+  const { request } = acis({
+    stations: [airport],
+    records: bothRecords,
+    averages: { "AIRPORT 2": failing },
+  });
+  const periods = forecast("2026-12-30", "2026-12-31");
+  const records = await load(request, place, periods, storage);
+  assert.deepEqual(years(records, periods), ["1901", "1901"]);
+  assert.deepEqual(averagesOf(records, periods), [34, 34]);
+});
+
+test("a 30-day search whose averages fail still gives its records if the saved station fails too", async () => {
+  const storage = await visited("2026-11-30", "2026-12-30");
+  const { request } = acis({
+    stations: [airport],
+    records: bothRecords,
+    averages: { "AIRPORT 2": failing },
+  });
+  const partial = (method, params) => (params.sid === "CAMPUS 2" ? failing() : request(method, params));
+  const periods = forecast("2026-12-30", "2026-12-31");
+  const { updates, finished } = follow(create({ storage }), partial, place, periods);
+  await assert.rejects(finished, /ACIS is down/);
+  assert.deepEqual(years(updates.at(-1).records, periods), ["1902", "1902"]);
+});
+
+test("after averages failed, a refresh with a new date keeps the records already shown", async () => {
+  const records = create({ storage: fakeStorage() });
+  const first = follow(records, averagesDown().request, place, forecast("2026-12-29", "2026-12-30"));
+  await assert.rejects(first.finished);
+
+  const periods = forecast("2026-12-30", "2026-12-31");
+  const { updates, finished } = follow(records, failing, place, periods);
+  await assert.rejects(finished, /ACIS is down/);
+  assert.deepEqual(states(updates), [FIRST, DONE]);
+  for (const update of updates) assert.deepEqual(years(update.records, periods), ["1901", null]);
+
+  const elsewhere = follow(records, failing, far, periods);
+  await assert.rejects(elsewhere.finished);
+  assert.equal(elsewhere.updates.at(-1).records, null, "only for the same location");
 });

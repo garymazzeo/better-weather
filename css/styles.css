@@ -1135,7 +1135,7 @@ body {
 }
 
 /* At the bottom of the card, however long the forecast above it is */
-.period-card__record {
+.period-card__comparison {
   min-height: calc(1.4em + 0.5rem + 1px);
   margin: auto 0 0;
   padding-top: 0.5rem;
@@ -1145,7 +1145,7 @@ body {
   color: var(--text-faint);
 }
 
-.period-card__record--near {
+.period-card__comparison--near-record {
   font-weight: 600;
   color: var(--accent);
 }
@@ -1159,16 +1159,23 @@ body {
   color: var(--text-faint);
 }
 
-/* No records to show: keep the space, so the page doesn't move */
-.period-card__record:empty {
+/* Room for the two lines it takes with averages, so the page doesn't move */
+@media (max-width: 639px) {
+  .records-source {
+    min-height: 3em;
+  }
+}
+
+/* Nothing to compare with: keep the space, so the page doesn't move */
+.period-card__comparison:empty {
   border-top-color: transparent;
 }
 
-.records-loading .period-card__record {
+.records-loading .period-card__comparison {
   border-top-color: var(--border);
 }
 
-.records-loading .period-card__record:empty::after,
+.records-loading .period-card__comparison:empty::after,
 .records-loading .records-source:empty::after {
   content: "";
   display: block;
