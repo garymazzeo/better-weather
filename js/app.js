@@ -20,6 +20,8 @@
   var activeLat = null;
   var activeLon = null;
   var forecastLoadInFlight = false;
+  /** Counts loads, so that a late response to an earlier one can be ignored. */
+  var latestLoad = 0;
   var pageReadyForTabRefresh = false;
   var lastPlaceInputs = { zip: "", city: "", state: "" };
 
@@ -31,23 +33,25 @@
     return Math.round(Number(n) * 10000) / 10000;
   }
 
-  function showStatus(message, kind) {
-    var el = $("status-banner");
-    if (!el) return;
-    el.hidden = false;
+  function setStatus(id, message, kind) {
+    var el = $(id);
+    el.hidden = !message;
     el.textContent = message;
     el.className = "status-banner";
-    if (kind === "loading") el.classList.add("status-banner--loading");
-    if (kind === "error") el.classList.add("status-banner--error");
+    if (kind) el.classList.add("status-banner--" + kind);
     el.setAttribute("role", kind === "error" ? "alert" : "status");
   }
 
+  /** Show a message where it can be seen: in the location dialog if that is open. */
+  function showStatus(message, kind) {
+    var isInDialog = $("location-dialog").open;
+    setStatus("dialog-status", isInDialog ? message : "", kind);
+    setStatus("status-banner", isInDialog ? "" : message, kind);
+  }
+
   function hideStatus() {
-    var el = $("status-banner");
-    if (!el) return;
-    el.hidden = true;
-    el.textContent = "";
-    el.setAttribute("role", "status");
+    setStatus("dialog-status", "");
+    setStatus("status-banner", "");
   }
 
   function setLoading(isLoading) {
@@ -69,6 +73,28 @@
       var inputs = form.querySelectorAll("button, input");
       for (var i = 0; i < inputs.length; i++) inputs[i].disabled = isLoading;
     }
+  }
+
+  /** A loading message is still true after the dialog closes, but its errors are not. */
+  function onLocationDialogClose() {
+    var status = $("dialog-status");
+    if (!status.hidden && status.getAttribute("role") === "status") {
+      showStatus(status.textContent, "loading");
+    } else {
+      setStatus("dialog-status", "");
+    }
+    markInvalidField(null);
+  }
+
+  /** Mark the field to correct, or none, and move there. */
+  function markInvalidField(field) {
+    ["zip", "city", "state"].forEach(function (name) {
+      $("input-" + name).removeAttribute("aria-invalid");
+      $("input-" + name + "-hero").removeAttribute("aria-invalid");
+    });
+    if (!field) return;
+    field.setAttribute("aria-invalid", "true");
+    field.focus();
   }
 
   function tryCloseLocationDialog() {
@@ -1064,6 +1090,9 @@
     partly:
       WX_SVG +
       "<path d=\"M18 11h-1.2a5 5 0 0 0-9.7 1.5A4 4 0 0 0 8 19h10a3 3 0 0 0 .1-6z\"/><path d=\"M12 2v1.5M9 4.5l1 .75M15 4.5l-1 .75\"/></svg>",
+    partlyNight:
+      WX_SVG +
+      "<path d=\"M18 11h-1.2a5 5 0 0 0-9.7 1.5A4 4 0 0 0 8 19h10a3 3 0 0 0 .1-6z\"/><path d=\"M21 5.2A3.6 3.6 0 1 1 17 1.2 2.8 2.8 0 0 0 21 5.2z\"/></svg>",
     cloudy:
       WX_SVG + "<path d=\"M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z\"/></svg>",
     fog:
@@ -1095,37 +1124,8 @@
       "<path d=\"M14 3v10.5a4 4 0 1 1-4 0V3\"/><path d=\"M10 5h4M10 8h4M10 11h4\"/></svg>",
   };
 
-  function classifyPeriodWeatherIcon(p) {
-    var t = (
-      (p.shortForecast || "") +
-      " " +
-      (p.detailedForecast || "") +
-      " " +
-      (p.name || "")
-    ).toLowerCase();
-    var temp = typeof p.temperature === "number" ? p.temperature : null;
-    var unit = (p.temperatureUnit || "F").toUpperCase();
-    var tempF = temp != null ? (unit === "C" ? (temp * 9) / 5 + 32 : temp) : null;
-
-    if (/thunder|tstm|lightning/.test(t)) return "thunder";
-    if (/blizzard|heavy snow/.test(t)) return "snow";
-    if (/freezing rain|ice pellets/.test(t)) return "mix";
-    if (/sleet|wintry mix|mixed precip/.test(t)) return "mix";
-    if (/snow|flurries/.test(t)) return "snow";
-    if (/drizzle/.test(t)) return "drizzle";
-    if (/shower|rain|precip|wet/.test(t)) return "rain";
-    if (/fog|mist/.test(t)) return "fog";
-    if (/wind|breezy|blowing/.test(t)) return "wind";
-    if (/cloudy|overcast/.test(t)) return "cloudy";
-    if (/mostly cloudy|partly|some sun|few clouds|scattered/.test(t)) return "partly";
-    if (/clear|sunny|fair/.test(t)) return p.isDaytime === false ? "clearNight" : "clear";
-    if (/cold|frigid/.test(t) || (tempF != null && tempF < 28)) return "cold";
-    if (/hot|heat/.test(t) || (tempF != null && tempF > 88)) return "hot";
-    return "default";
-  }
-
   function periodWeatherIconSvg(p) {
-    var k = classifyPeriodWeatherIcon(p);
+    var k = BetterWeatherPeriodIcon.classify(p);
     return WEATHER_ICON_HTML[k] || WEATHER_ICON_HTML.default;
   }
 
@@ -1525,15 +1525,19 @@
     activeLat = lat;
     activeLon = lon;
     forecastLoadInFlight = true;
+    var thisLoad = ++latestLoad;
+    function isOutdated() {
+      return thisLoad !== latestLoad;
+    }
 
     var mainEl = $("main");
     if (mainEl) mainEl.setAttribute("aria-busy", "true");
 
-    setLoading(true);
     var secPeriods = $("section-periods");
     if (isBackground) {
-      showStatus("Updating forecast…", "loading");
+      setStatus("status-banner", "Updating forecast…", "loading");
     } else {
+      setLoading(true);
       showStatus("Loading forecast…", "loading");
       destroyGridCharts();
       chartHours = [];
@@ -1546,6 +1550,7 @@
 
     return apiPoints(lat, lon)
       .then(function (pointsData) {
+        if (isOutdated()) return null;
         updateLocationReadout(pointsData);
         var props = pointsData.properties || {};
         var gridUrl = props.forecastGridData;
@@ -1556,10 +1561,12 @@
 
         loadAfdForPoints(pointsData)
           .then(function (afdProduct) {
-            renderAfd(pointsData, afdProduct);
+            if (!isOutdated()) renderAfd(pointsData, afdProduct);
           })
           .catch(function (err) {
             console.warn(err);
+            /* A refresh that fails leaves the discussion that is already there */
+            if (isOutdated() || (isBackground && !$("discussion-meta").hidden)) return;
             setDiscussionStatus(
               (err && err.message) || "Could not load forecast discussion.",
               "error"
@@ -1575,7 +1582,8 @@
         return Promise.all([apiNws(gridUrl), apiNws(forecastUrl), pointsData]);
       })
       .then(function (results) {
-        tryCloseLocationDialog();
+        if (isOutdated()) return;
+        if (!isBackground) tryCloseLocationDialog();
 
         var gridGeo = results[0];
         var forecastGeo = results[1];
@@ -1617,7 +1625,8 @@
         });
 
         if (chartsOk) {
-          hideStatus();
+          if (isBackground) setStatus("status-banner", "");
+          else hideStatus();
         } else {
           destroyGridCharts();
           if (well) well.hidden = true;
@@ -1625,8 +1634,9 @@
       })
       .catch(function (err) {
         console.error(err);
+        if (isOutdated()) return;
         if (isBackground) {
-          showStatus(err.message || "Could not update forecast.", "error");
+          setStatus("status-banner", err.message || "Could not update forecast.", "error");
           return;
         }
         tryCloseLocationDialog();
@@ -1640,8 +1650,9 @@
         showStatus(err.message || "Something went wrong.", "error");
       })
       .finally(function () {
+        if (isOutdated()) return;
         forecastLoadInFlight = false;
-        setLoading(false);
+        if (!isBackground) setLoading(false);
         if (mainEl) mainEl.setAttribute("aria-busy", "false");
       });
   }
@@ -1686,13 +1697,20 @@
     var city = place.city;
     var state = place.state;
 
+    function reject(message, name) {
+      showStatus(message, "error");
+      markInvalidField(form.querySelector('[name="' + name + '"]'));
+    }
+
+    markInvalidField(null);
+
     if (zip) {
       if (!/^\d{5}(-\d{4})?$/.test(zip)) {
-        showStatus("Enter a valid 5-digit U.S. ZIP code.", "error");
+        reject("Enter a valid 5-digit U.S. ZIP code.", "zip");
         return;
       }
       if (city || state) {
-        showStatus("Use either a ZIP code or city and state, not both.", "error");
+        reject("Use either a ZIP code or city and state, not both.", "zip");
         return;
       }
       setLoading(true);
@@ -1705,18 +1723,18 @@
         })
         .catch(function (err) {
           setLoading(false);
-          showStatus(err.message || "Could not find that location.", "error");
+          reject(err.message || "Could not find that location.", "zip");
         });
       return;
     }
 
     if (city || state) {
       if (!city || !state) {
-        showStatus("Enter both city and state (e.g. Seattle and WA).", "error");
+        reject("Enter both city and state (e.g. Seattle and WA).", city ? "state" : "city");
         return;
       }
       if (!/^[A-Z]{2}$/.test(state)) {
-        showStatus("State must be a two-letter code (e.g. WA).", "error");
+        reject("State must be a two-letter code (e.g. WA).", "state");
         return;
       }
       setLoading(true);
@@ -1729,12 +1747,12 @@
         })
         .catch(function (err) {
           setLoading(false);
-          showStatus(err.message || "Could not find that location.", "error");
+          reject(err.message || "Could not find that location.", "city");
         });
       return;
     }
 
-    showStatus("Enter a ZIP code, or a city and state.", "error");
+    reject("Enter a ZIP code, or a city and state.", "zip");
   }
 
   function init() {
@@ -1756,6 +1774,8 @@
         var zip = $("input-zip");
         if (zip) zip.focus();
       });
+      $("btn-close-location").addEventListener("click", tryCloseLocationDialog);
+      dlg.addEventListener("close", onLocationDialogClose);
       /* Outside the dialog's content is its backdrop. The press must start there too,
          so that dragging to select text in a field doesn't close it. */
       var pressedOutside = false;

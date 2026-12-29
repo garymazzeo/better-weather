@@ -40,7 +40,20 @@
 
     <dialog class="location-dialog" id="location-dialog" aria-labelledby="location-dialog-title">
       <div class="location-dialog__inner">
-        <h2 class="location-dialog__title" id="location-dialog-title">Location</h2>
+        <div class="location-dialog__head">
+          <h2 class="location-dialog__title" id="location-dialog-title">Location</h2>
+          <button
+            type="button"
+            class="location-dialog__close"
+            id="btn-close-location"
+            aria-label="Close"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div class="status-banner" id="dialog-status" role="status" aria-live="polite" hidden></div>
         <div class="location-dialog__actions">
           <button type="button" class="btn btn--primary" id="btn-geolocate">Use my location</button>
           <span class="location-dialog__or" aria-hidden="true">or</span>
@@ -453,6 +466,7 @@
     <script src="js/chartPlugins.js" defer></script>
     <script src="js/discussionText.js" defer></script>
     <script src="js/records.js" defer></script>
+    <script src="js/periodIcon.js" defer></script>
     <script src="js/app.js" defer></script>
   </body>
 </html>
