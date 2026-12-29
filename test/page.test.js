@@ -18,9 +18,9 @@ function product(...titles) {
   return { issuingOffice: "DTX", productText: sections.join("\n") + "\n$$\n" };
 }
 
-async function answerForecast(page) {
+async function answerForecast(page, periods = PERIODS) {
   await page.answer("points.php", points("DTX", "Ann Arbor"));
-  await page.answer("gridpoints/DTX/1,1/forecast", PERIODS);
+  await page.answer("gridpoints/DTX/1,1/forecast", periods);
   await page.answer("gridpoints/DTX/1,1", GRID);
 }
 
@@ -195,8 +195,8 @@ function fakeRecords() {
   return {
     saved,
     load: (request) => request("StnData", {}).then((found) => (saved.push(found.name), found)),
-    describe: () => null,
-    describeSource: ({ name }) => `Records from ${name}`,
+    find: (period, { record }) => record,
+    stationFacts: ({ name }) => ({ name, miles: 1, isOfficial: false, since: "1901" }),
   };
 }
 
@@ -211,7 +211,7 @@ test("late records for the last location are neither shown nor saved", async () 
   assert.equal(page.get("records-source").textContent, "");
   assert.ok(page.get("section-periods").classList.contains("records-loading"));
   await page.answer("StnData", { name: "Chicago" });
-  assert.equal(page.get("records-source").textContent, "Records from Chicago");
+  assert.equal(page.get("records-source").textContent, "Records from Chicago, 1 mile away · since 1901");
   assert.ok(!page.get("section-periods").classList.contains("records-loading"));
   assert.deepEqual(records.saved, ["Chicago"]);
 });
@@ -229,13 +229,13 @@ test("records that fail are left out without a message, and requested again on a
   await answerForecast(page);
   await answerDiscussion(page, "a", "SHORT TERM");
   await page.answer("StnData", { name: "Ann Arbor" });
-  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor");
+  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor, 1 mile away · since 1901");
 
   page.returnAfter(30);
   await answerForecast(page);
   await answerDiscussion(page, "a", "SHORT TERM");
   assert.equal(page.requestCount(), 0, "records that loaded are reused");
-  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor");
+  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor, 1 mile away · since 1901");
 });
 
 test("records still arrive if a refresh fails while they load", async () => {
@@ -245,7 +245,7 @@ test("records still arrive if a refresh fails while they load", async () => {
   page.returnAfter(30);
   await page.answer("points.php", { error: "Unavailable" }, false);
   await page.answer("StnData", { name: "Ann Arbor" });
-  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor");
+  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor, 1 mile away · since 1901");
   assert.ok(!page.get("section-periods").classList.contains("records-loading"));
 });
 
@@ -260,11 +260,34 @@ test("a location without records doesn't show where the last one's came from", a
   await page.answer("geocode.php", { lat: 41.88, lon: -87.62 });
   await answerForecast(page);
   await page.answer("StnData", { error: "Down" }, false);
-  assert.equal(page.get("records-source").textContent, "Records from Chicago");
+  assert.equal(page.get("records-source").textContent, "Records from Chicago, 1 mile away · since 1901");
 
   page.setRecords({ loadSaved: () => null });
   page.submit("48104");
   await page.answer("geocode.php", { lat: 42.279, lon: -83.7838 });
   await answerForecast(page);
   assert.equal(page.get("records-source").textContent, "");
+});
+
+/** All the text in an element, in order. */
+const texts = (el) => [el.textContent, ...el.children.flatMap(texts)].filter(Boolean);
+
+test("the cards show the forecast right away, and each record once it arrives", async () => {
+  const periods = [
+    { name: "Today", isDaytime: true, temperature: 40, shortForecast: "Sunny" },
+    { name: "Tonight", isDaytime: false, temperature: 27, shortForecast: "Clear" },
+  ].map((period) => ({ ...period, endTime: "2026-12-30T06:00:00-05:00" }));
+  const page = openPage({ hasModules: true, records: fakeRecords() });
+  await answerForecast(page, { properties: { periods } });
+  const cards = page.get("period-strip").children;
+  assert.deepEqual(cards.map(texts), [["Today", "40°", "Sunny"], ["Tonight", "27°", "Clear"]]);
+  assert.deepEqual(cards.map((card) => card.classList.contains("period-card--night")), [false, true]);
+
+  await page.answer("StnData", { name: "Ann Arbor", record: { value: 41, year: "2015" } });
+  assert.deepEqual(cards.map(texts), [
+    ["Today", "40°", "Sunny", "Near record high 41° (2015)"],
+    ["Tonight", "27°", "Clear", "Below record low 41° (2015)"],
+  ]);
+  const lines = cards.map((card) => card.children.at(-1));
+  assert.ok(lines.every((line) => line.classList.contains("period-card__record--near")));
 });

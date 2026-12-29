@@ -1069,11 +1069,6 @@
       "<path d=\"M14 3v10.5a4 4 0 1 1-4 0V3\"/><path d=\"M10 5h4M10 8h4M10 11h4\"/></svg>",
   };
 
-  function periodWeatherIconSvg(p) {
-    const k = BetterWeatherPeriodIcon.classify(p);
-    return WEATHER_ICON_HTML[k] || WEATHER_ICON_HTML.default;
-  }
-
   function setLocationUiCompact(isCompact) {
     const hero = $("section-location-hero");
     const hadFocus = hero.contains(document.activeElement);
@@ -1084,19 +1079,15 @@
     hero.hidden = isCompact;
   }
 
+  /** Returns each card's record line, for showRecords to fill in. */
   function renderPeriodCards(container, forecastGeo) {
     container.innerHTML = "";
     const props = forecastGeo.properties || {};
-    const periods = props.periods || [];
-    for (let i = 0; i < periods.length; i++) {
-      const p = periods[i];
+    return (props.periods || []).map(function (period) {
+      const content = BetterWeatherPeriodCard.describe(period);
       const card = document.createElement("article");
       card.className = "period-card";
-      const isNight =
-        typeof p.isDaytime === "boolean"
-          ? !p.isDaytime
-          : (p.name || "").toLowerCase().indexOf("night") >= 0;
-      if (isNight) card.classList.add("period-card--night");
+      if (content.isNight) card.classList.add("period-card--night");
       card.setAttribute("role", "listitem");
 
       const head = document.createElement("div");
@@ -1105,7 +1096,7 @@
       const iconWrap = document.createElement("span");
       iconWrap.className = "period-card__icon-wrap";
       iconWrap.setAttribute("aria-hidden", "true");
-      iconWrap.innerHTML = periodWeatherIconSvg(p);
+      iconWrap.innerHTML = WEATHER_ICON_HTML[content.icon];
       head.appendChild(iconWrap);
 
       const headText = document.createElement("div");
@@ -1113,17 +1104,13 @@
 
       const name = document.createElement("p");
       name.className = "period-card__name";
-      name.textContent = p.name || "Period";
+      name.textContent = content.name;
 
       const tempRow = document.createElement("div");
       tempRow.className = "period-card__temp-row";
       const temp = document.createElement("p");
       temp.className = "period-card__temp";
-      const unit = p.temperatureUnit || "F";
-      temp.textContent =
-        typeof p.temperature === "number"
-          ? p.temperature + "°" + unit
-          : "—";
+      temp.textContent = content.temperature;
       tempRow.appendChild(temp);
 
       headText.appendChild(name);
@@ -1133,16 +1120,17 @@
 
       const short = document.createElement("p");
       short.className = "period-card__short";
-      short.textContent = p.shortForecast || p.detailedForecast || "";
+      short.textContent = content.forecast;
 
-      /* Filled in by showRecords; there from the start so the cards don't grow */
+      /* Empty for now, but there from the start so the cards don't grow */
       const record = document.createElement("p");
       record.className = "period-card__record";
 
       card.appendChild(short);
       card.appendChild(record);
       container.appendChild(card);
-    }
+      return record;
+    });
   }
 
   function requestAcis(request, method, params) {
@@ -1157,12 +1145,14 @@
   /** The last records that loaded, reused while the location and dates stay the same. */
   let loadedRecords = { key: "", records: null };
 
-  /** Add record highs and lows to the period cards. The forecast is fine without them. */
-  function showRecords(load, gridGeo, forecastGeo) {
+  /**
+   * Add record highs and lows to the period cards. The forecast is fine without them.
+   * @param {HTMLElement[]} lines - from renderPeriodCards
+   */
+  function showRecords(load, gridGeo, forecastGeo, lines) {
     const periods = (forecastGeo.properties || {}).periods || [];
     const section = $("section-periods");
     const source = $("records-source");
-    const lines = $("period-strip").querySelectorAll(".period-card__record");
     const elevation = (gridGeo.properties || {}).elevation;
     const hasMeters = elevation && typeof elevation.value === "number";
     const place = {
@@ -1183,11 +1173,13 @@
         el.classList.toggle("records-fade-in", isFadingIn);
       }
       periods.forEach(function (period, i) {
-        const record = BetterWeatherRecords.describe(period, records);
-        setText(lines[i], record ? record.text : "");
-        lines[i].classList.toggle("period-card__record--near", !!record && record.near);
+        const record = BetterWeatherRecords.find(period, records);
+        const content = BetterWeatherPeriodCard.describe(period, record);
+        setText(lines[i], content.record);
+        lines[i].classList.toggle("period-card__record--near", content.isNearRecord);
       });
-      setText(source, BetterWeatherRecords.describeSource(records));
+      const station = BetterWeatherRecords.stationFacts(records);
+      setText(source, BetterWeatherPeriodCard.describeSource(station));
     }
 
     section.classList.toggle("records-loading", !hasLoaded);
@@ -1550,8 +1542,8 @@
           : "From NWS forecastGridData";
       }
 
-      renderPeriodCards($("period-strip"), forecastGeo);
-      showRecords(load, gridGeo, forecastGeo);
+      const recordLines = renderPeriodCards($("period-strip"), forecastGeo);
+      showRecords(load, gridGeo, forecastGeo, recordLines);
 
       if (secChart) secChart.hidden = !chartsOk;
       if (secPeriods) secPeriods.hidden = false;
