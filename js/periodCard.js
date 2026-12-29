@@ -6,7 +6,7 @@
 (function (global) {
   "use strict";
 
-  /** Degrees from the record that count as near it. */
+  /** Degrees from the record, or from the average, that count as near it. */
   const NEAR_DEGREES = 3;
 
   function isFahrenheit(period) {
@@ -48,13 +48,10 @@
   }
 
   /** Such as {text: "Near record high 61° (2015)", isNear: true}. */
-  function recordLine(period, record, isNight) {
-    if (!record || typeof period.temperature !== "number" || !isFahrenheit(period)) {
-      return { text: "", isNear: false };
-    }
+  function recordLine(temperature, record, isNight) {
     const kind = isNight ? "low" : "high";
     /* Degrees left before the forecast reaches the record */
-    const margin = (record.value - period.temperature) * (isNight ? -1 : 1);
+    const margin = (record.value - temperature) * (isNight ? -1 : 1);
     let start = "Record " + kind;
     if (margin < 0) start = (isNight ? "Below" : "Above") + " record " + kind;
     else if (margin === 0) start = "Ties record " + kind;
@@ -65,35 +62,64 @@
     };
   }
 
+  /** Such as "6° above average". */
+  function averageText(temperature, average) {
+    const difference = temperature - average;
+    if (Math.abs(difference) <= NEAR_DEGREES) return "Near average";
+    return Math.abs(difference) + "° " + (difference > 0 ? "above" : "below") + " average";
+  }
+
   /**
-   * Everything on one card. Works before the records arrive, and again once they do.
+   * The line at the bottom of a card: the record if the forecast is near it or there is
+   * no average, or else how the forecast compares with the average.
+   * @returns {{text: string, isNearRecord: boolean}}
+   */
+  function comparisonLine(period, facts, isNight) {
+    const temperature = period.temperature;
+    if (!facts || typeof temperature !== "number" || !isFahrenheit(period)) {
+      return { text: "", isNearRecord: false };
+    }
+    const record = facts.record
+      ? recordLine(temperature, facts.record, isNight)
+      : { text: "", isNear: false };
+    if (record.isNear || facts.average === null) {
+      return { text: record.text, isNearRecord: record.isNear };
+    }
+    return { text: averageText(temperature, facts.average), isNearRecord: false };
+  }
+
+  /**
+   * Everything on one card. Works before the records and averages arrive, and again once
+   * they do.
    * @param {object} period - from the NWS forecast
-   * @param {{value: number, year: string}|null} [record] - the high for a day, or the
-   *   low for a night, from BetterWeatherRecords.find
+   * @param {{record: {value: number, year: string}|null, average: number|null}|null} [facts]
+   *   the highs for a day, or the lows for a night, from BetterWeatherRecords.find
    * @returns {{name: string, icon: string, isNight: boolean, temperature: string,
-   *   forecast: string, record: string, isNearRecord: boolean}}
+   *   forecast: string, comparison: string, isNearRecord: boolean}}
    *   The texts are empty where there is nothing to say.
    */
-  function describe(period, record) {
+  function describe(period, facts) {
     const isNight = global.BetterWeatherPeriod.isNight(period);
     const forecast = period.shortForecast || period.detailedForecast || "";
-    const line = recordLine(period, record, isNight);
+    const line = comparisonLine(period, facts, isNight);
     return {
       name: period.name || "Period",
       icon: iconName(period, forecast, isNight),
       isNight,
       temperature: temperatureText(period),
       forecast,
-      record: line.text,
-      isNearRecord: line.isNear,
+      comparison: line.text,
+      isNearRecord: line.isNearRecord,
     };
   }
 
   /**
-   * Where the records come from, such as "Records from Chelsea, 2 miles away · since 1901".
+   * Where the records and averages come from, such as "Records from Chelsea, 2 miles
+   * away · since 1901".
    * @param {object} station - from BetterWeatherRecords.stationFacts
+   * @param {boolean} hasAverages - whether any of the cards has an average
    */
-  function describeSource(station) {
+  function describeSource(station, hasAverages) {
     const name = station.name
       .toLowerCase()
       .replace(/\b[a-z]/g, function (letter) {
@@ -101,11 +127,13 @@
       })
       .replace(/ Of /g, " of ");
     const miles = Math.max(1, Math.round(station.miles));
-    return (
-      "Records from " + name + ", " + miles + (miles === 1 ? " mile" : " miles") + " away" +
-      (station.isOfficial ? " (nearest official NWS climate site)" : "") +
-      " · since " + station.since
-    );
+    const from =
+      "from " + name + ", " + miles + (miles === 1 ? " mile" : " miles") + " away" +
+      (station.isOfficial ? " (nearest official NWS climate site)" : "");
+    if (hasAverages) {
+      return "Averages (1991–2020) and records (since " + station.since + ") " + from;
+    }
+    return "Records " + from + " · since " + station.since;
   }
 
   global.BetterWeatherPeriodCard = { describe, describeSource };
