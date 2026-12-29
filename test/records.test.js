@@ -6,13 +6,43 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const window = {};
+const window = { console: { warn() {} } };
 vm.createContext(window);
 window.window = window;
 for (const file of ["period.js", "records.js"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8"), window);
 }
-const { load, loadSaved, find, stationFacts } = window.BetterWeatherRecords;
+const { create, find, stationFacts } = window.BetterWeatherRecords;
+
+/** Stands in for the location module. Notes each update, and can try again after a failure. */
+function follow(records, request, place, periods) {
+  const updates = [];
+  const send = (url, options) => request(url.split("/").at(-1), JSON.parse(options.body));
+  let run;
+  const getMore = (part) => {
+    assert.ok(part.retryOnReturn);
+    run = () =>
+      new Promise((resolve) => resolve(part.get(send))).then(part.show).catch((err) => {
+        part.fail(err);
+        throw err;
+      });
+  };
+  records.follow(getMore, place, periods, (update) => updates.push(update));
+  return { updates, finished: run(), retry: () => run() };
+}
+
+/** The records after everything has loaded, on a new visit. */
+async function load(request, place, periods, storage = null) {
+  const { updates, finished } = follow(create({ storage }), request, place, periods);
+  await finished;
+  return updates.at(-1).records;
+}
+
+/** The records shown before any request finishes, on a new visit. */
+function loadSaved(place, periods, storage) {
+  const unanswered = () => new Promise(() => {});
+  return follow(create({ storage }), unanswered, place, periods).updates[0].records;
+}
 
 const place = { lat: 42.28, lon: -83.74, feet: 850 };
 const day = { isDaytime: true, startTime: "2026-12-23T06:00:00-05:00", temperature: 58 };
@@ -149,7 +179,6 @@ test("reloading on the same day shows the saved records without any requests", a
   assert.deepEqual({ ...find(night, saved) }, { value: -10, year: "1983" });
   assert.equal(stationFacts(saved).name, "CAMPUS");
 
-  const noRequests = () => assert.fail("made a request");
   const records = await load(noRequests, place, [day, night], storage);
   assert.deepEqual({ ...find(night, records) }, { value: -10, year: "1983" });
 });
@@ -335,5 +364,122 @@ test("loads records when storage is blocked, full or unreadable", async () => {
     assert.equal(loadSaved(place, periods, storage), null, name);
     const records = await load(twoStations().request, place, periods, storage);
     assert.deepEqual(years(records, periods), ["1901"], name);
+  }
+});
+
+const states = (updates) => updates.map(({ isLoading, isFresh }) => ({ isLoading, isFresh }));
+const FIRST = { isLoading: true, isFresh: false };
+const FRESH = { isLoading: false, isFresh: true };
+const DONE = { isLoading: false, isFresh: false };
+const noRequests = () => assert.fail("made a request");
+
+test("one call gives the saved records right away, then the fresh ones", async () => {
+  const storage = await visited("2026-12-29", "2026-12-30");
+  const periods = forecast("2026-12-30", "2026-12-31");
+  const { updates, finished } = follow(create({ storage }), twoStations().request, place, periods);
+  assert.deepEqual(years(updates[0].records, periods), ["1901", null]);
+  await finished;
+  assert.deepEqual(states(updates), [FIRST, FRESH]);
+  assert.deepEqual(years(updates[1].records, periods), ["1901", "1901"]);
+});
+
+test("saved records that are complete aren't replaced", async () => {
+  const storage = await visited("2026-12-30");
+  const { updates, finished } = follow(create({ storage }), noRequests, place, forecast("2026-12-30"));
+  await finished;
+  assert.deepEqual(states(updates), [FIRST, DONE]);
+  assert.equal(updates[1].records, updates[0].records);
+});
+
+test("a refresh with the same location and dates makes no requests, even without storage", async () => {
+  const records = create({ storage: null });
+  await follow(records, twoStations().request, place, forecast("2026-12-29", "2026-12-30")).finished;
+  /* Also once the first date has passed */
+  for (const periods of [forecast("2026-12-29", "2026-12-30"), forecast("2026-12-30")]) {
+    const { updates, finished } = follow(records, noRequests, place, periods);
+    await finished;
+    assert.ok(updates.every((update) => !update.isLoading && !update.isFresh));
+    assert.ok(years(updates[0].records, periods).every((year) => year === "1901"));
+  }
+
+  const { request, methods } = twoStations();
+  await follow(records, request, place, forecast("2026-12-30", "2026-12-31")).finished;
+  assert.ok(methods.length > 0, "a new date is requested");
+});
+
+test("a search that finds no station isn't repeated until the location changes", async () => {
+  const records = create({ storage: fakeStorage() });
+  const periods = forecast("2026-12-30");
+  const first = follow(records, acis({}).request, place, periods);
+  await first.finished;
+  assert.equal(first.updates.at(-1).records, null);
+  assert.equal(first.updates.at(-1).isLoading, false);
+
+  const again = follow(records, noRequests, place, periods);
+  await again.finished;
+  assert.equal(again.updates.at(-1).records, null);
+
+  const elsewhere = follow(records, twoStations().request, far, periods);
+  await elsewhere.finished;
+  assert.deepEqual(years(elsewhere.updates.at(-1).records, periods), ["1901"]);
+});
+
+test("a failure leaves the saved records, and trying again gets the rest", async () => {
+  const storage = await visited("2026-12-29", "2026-12-30");
+  const periods = forecast("2026-12-30", "2026-12-31");
+  let isDown = true;
+  const { request } = twoStations();
+  const { updates, finished, retry } = follow(
+    create({ storage }),
+    (...args) => (isDown ? failing : request)(...args),
+    place,
+    periods
+  );
+  await assert.rejects(finished, /ACIS is down/);
+  assert.deepEqual(states(updates), [FIRST, DONE]);
+  assert.deepEqual(years(updates[1].records, periods), ["1901", null]);
+
+  isDown = false;
+  await retry();
+  assert.deepEqual(states(updates.slice(2)), [FIRST, FRESH]);
+  assert.deepEqual(years(updates[3].records, periods), ["1901", "1901"]);
+});
+
+test("a 30-day search that fails is a failure if the saved station lacks a date", async () => {
+  const storage = await visited("2026-11-30", "2026-12-30");
+  const { request } = acis({ records: {} });
+  const partial = (method, params) => (method === "StnMeta" ? failing() : request(method, params));
+  const periods = forecast("2026-12-30", "2026-12-31");
+  const { updates, finished } = follow(create({ storage }), partial, place, periods);
+  await assert.rejects(finished, /ACIS is down/);
+  assert.deepEqual(years(updates.at(-1).records, periods), ["1901", null]);
+});
+
+/** Change what is saved, as if another version had saved it. */
+function rewrite(storage, change) {
+  const saved = JSON.parse(storage.text());
+  change(saved);
+  storage.setItem("better-weather-records", JSON.stringify(saved));
+}
+
+test("data saved without a version still works", async () => {
+  const storage = await visited("2026-12-30");
+  rewrite(storage, (saved) => delete saved.version);
+  const periods = forecast("2026-12-30");
+  assert.deepEqual(years(await load(noRequests, place, periods, storage), periods), ["1901"]);
+});
+
+test("data saved by another version is thrown away and looked up again", async () => {
+  const periods = forecast("2026-12-30");
+  for (const version of [0, 99]) {
+    const storage = await visited("2026-12-30");
+    rewrite(storage, (saved) => (saved.version = version));
+    assert.equal(loadSaved(place, periods, storage), null);
+    assert.equal(storage.text(), "");
+
+    const { request, methods } = twoStations();
+    await load(request, place, periods, storage);
+    assert.deepEqual(methods, ["StnMeta", "StnData"]);
+    assert.deepEqual(years(await load(noRequests, place, periods, storage), periods), ["1901"]);
   }
 });

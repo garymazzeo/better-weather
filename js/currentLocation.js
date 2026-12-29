@@ -112,7 +112,8 @@
    * - isRefresh: whether the forecast on the page is for this location already
    * - points: what NWS has for the location, from when it is found
    * - getMore(part): only for sections. Gets and shows more data, at any time. The part
-   *   has get, show and fail, as a section does. Does nothing once it is outdated.
+   *   has get, show and fail, as a section does. Does nothing once it is outdated. With
+   *   retryOnReturn, a part that failed is requested again on the next return to the tab.
    *
    * A new location makes everything before it outdated. A refresh only does so section by
    * section, as each one's new data arrives, so one that fails changes nothing.
@@ -137,12 +138,13 @@
     let current = null;
     /**
      * Requests for the current location that aren't outdated, oldest first: {section,
-     * requests}. The section is null for those of the load itself.
+     * requests, retries}. The section is null for those of the load itself. The retries
+     * request again what failed, on the next return to the tab.
      */
     let active = [];
 
     function addRequests(section) {
-      const added = { section: section, requests: makeRequests(options.fetch) };
+      const added = { section: section, requests: makeRequests(options.fetch), retries: [] };
       active.push(added);
       return added;
     }
@@ -157,6 +159,33 @@
       });
       active = active.filter(function (other) {
         return !earlier.includes(other);
+      });
+    }
+
+    /** Get and show more for a section. */
+    function runMore(added, part, load) {
+      added.requests.run(
+        {
+          get: part.get,
+          show: part.show,
+          fail: function (err) {
+            if (part.retryOnReturn) {
+              added.retries.push(function () {
+                runMore(added, part, load);
+              });
+            }
+            return part.fail(err, load);
+          },
+        },
+        load
+      );
+    }
+
+    function retryFailed() {
+      active.forEach(function (each) {
+        each.retries.splice(0).forEach(function (retry) {
+          retry();
+        });
       });
     }
 
@@ -213,7 +242,7 @@
         const added = addRequests(section);
         const sectionLoad = Object.assign({}, load, {
           getMore: function (part) {
-            added.requests.run(part, sectionLoad);
+            runMore(added, part, sectionLoad);
           },
         });
         const part = {
@@ -308,11 +337,15 @@
         }, onFail);
       },
 
-      /** Refresh when the visitor returns, if the forecast is old or failed. */
+      /**
+       * When the visitor returns, refresh if the forecast is old or failed. If not, only
+       * request again the parts that failed and have retryOnReturn.
+       */
       refreshIfNeeded: function () {
         if (!current || !current.isFinished) return;
         const isOld = options.now() - current.startedAt >= REFRESH_AFTER_MS;
         if (isOld || current.hasFailed) start(current.location, true);
+        else retryFailed();
       },
     };
   }

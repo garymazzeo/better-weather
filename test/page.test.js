@@ -189,104 +189,164 @@ test("the focus moves to the Change button when loading hides what had it", asyn
   assert.ok(page.document.activeElement === page.get("btn-change-location"));
 });
 
-/** Records that take one request, as {name}, and are then saved. */
-function fakeRecords() {
-  const saved = [];
-  return {
-    saved,
-    load: (request) => request("StnData", {}).then((found) => (saved.push(found.name), found)),
-    find: (period, { record }) => record,
-    stationFacts: ({ name }) => ({ name, miles: 1, isOfficial: false, since: "1901" }),
-  };
+const DAYS = {
+  properties: {
+    periods: [
+      {
+        name: "Today",
+        isDaytime: true,
+        temperature: 40,
+        shortForecast: "Sunny",
+        startTime: "2026-12-29T06:00:00-05:00",
+        endTime: "2026-12-29T18:00:00-05:00",
+      },
+      {
+        name: "Tonight",
+        isDaytime: false,
+        temperature: 27,
+        shortForecast: "Clear",
+        startTime: "2026-12-29T18:00:00-05:00",
+        endTime: "2026-12-30T06:00:00-05:00",
+      },
+    ],
+  },
+};
+const ANN_ARBOR = { name: "Ann Arbor", ll: [-83.78, 42.29] };
+const CHICAGO = { name: "Chicago", ll: [-87.62, 41.89] };
+const FROM_ANN_ARBOR = "Records from Ann Arbor, 1 mile away · since 1901";
+const FROM_CHICAGO = "Records from Chicago, 1 mile away · since 1901";
+
+const answerStation = (page, { name, ll }) => {
+  const range = ["1901-01-01", "2026-12-28"];
+  return page.answer("StnMeta", {
+    meta: [{ name, ll, elev: 850, sids: [name + " 2"], valid_daterange: [range, range] }],
+  });
+};
+const answerRecords = (page) => {
+  const both = (value) => ["12-29", "12-30"].map((date) => [[value, "2015-" + date], "120"]);
+  return page.answer("StnData", { smry: [both("41"), both("28")] });
+};
+const answerNoStation = async (page) => {
+  await page.answer("StnMeta", { meta: [] });
+  await page.answer("StnMeta", { meta: [] });
+};
+const answerDown = (page, method) => page.answer(method, { error: "Down" }, false);
+
+const source = (page) => page.get("records-source").textContent;
+const isLoadingRecords = (page) =>
+  page.get("section-periods").classList.contains("records-loading");
+
+/** A page with a forecast and discussion, still loading records. */
+async function openForecast() {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page, DAYS);
+  await answerDiscussion(page, "a", "SHORT TERM");
+  return page;
+}
+
+async function chooseChicago(page) {
+  page.submit("60601");
+  await page.answer("geocode.php", { lat: 41.88, lon: -87.62 });
+  await answerForecast(page, DAYS);
 }
 
 test("late records for the last location are neither shown nor saved", async () => {
-  const records = fakeRecords();
-  const page = openPage({ hasModules: true, records });
-  await answerForecast(page);
-  page.submit("60601");
-  await page.answer("geocode.php", { lat: 41.88, lon: -87.62 });
-  await answerForecast(page);
-  await page.answer("StnData", { name: "Ann Arbor" });
-  assert.equal(page.get("records-source").textContent, "");
-  assert.ok(page.get("section-periods").classList.contains("records-loading"));
-  await page.answer("StnData", { name: "Chicago" });
-  assert.equal(page.get("records-source").textContent, "Records from Chicago, 1 mile away · since 1901");
-  assert.ok(!page.get("section-periods").classList.contains("records-loading"));
-  assert.deepEqual(records.saved, ["Chicago"]);
+  const page = await openForecast();
+  await answerStation(page, ANN_ARBOR);
+  await chooseChicago(page);
+  await answerRecords(page);
+  assert.equal(source(page), "");
+  assert.ok(isLoadingRecords(page));
+  assert.equal(page.saved("better-weather-records"), undefined);
+  await answerStation(page, CHICAGO);
+  await answerRecords(page);
+  assert.equal(source(page), FROM_CHICAGO);
+  assert.ok(!isLoadingRecords(page));
+  assert.match(page.saved("better-weather-records"), /Chicago/);
 });
 
-test("records that fail are left out without a message, and requested again on a refresh", async () => {
-  const page = openPage({ hasModules: true, records: fakeRecords() });
-  await answerForecast(page);
-  await answerDiscussion(page, "a", "SHORT TERM");
-  await page.answer("StnData", { error: "Down" }, false);
+test("records that fail are left out without a message, and only they are requested again", async () => {
+  const page = await openForecast();
+  await answerDown(page, "StnMeta");
   assert.equal(page.get("status-banner").textContent, "");
   assert.equal(page.get("section-periods").hidden, false);
-  assert.ok(!page.get("section-periods").classList.contains("records-loading"));
+  assert.equal(source(page), "");
+  assert.ok(!isLoadingRecords(page));
+
+  page.returnAfter(1);
+  assert.equal(page.requestCount(), 1);
+  assert.equal(page.get("status-banner").textContent, "");
+  await answerStation(page, ANN_ARBOR);
+  await answerRecords(page);
+  assert.equal(source(page), FROM_ANN_ARBOR);
+
+  page.returnAfter(1);
+  assert.equal(page.requestCount(), 0);
+});
+
+test("records that failed are requested again on a refresh, and then reused", async () => {
+  const page = await openForecast();
+  await answerDown(page, "StnMeta");
+  page.returnAfter(30);
+  await answerForecast(page, DAYS);
+  await answerDiscussion(page, "a", "SHORT TERM");
+  await answerStation(page, ANN_ARBOR);
+  await answerRecords(page);
+  assert.equal(source(page), FROM_ANN_ARBOR);
 
   page.returnAfter(30);
-  await answerForecast(page);
+  await answerForecast(page, DAYS);
   await answerDiscussion(page, "a", "SHORT TERM");
-  await page.answer("StnData", { name: "Ann Arbor" });
-  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor, 1 mile away · since 1901");
+  assert.equal(page.requestCount(), 0);
+  assert.equal(source(page), FROM_ANN_ARBOR);
+});
 
+test("a location without a station isn't searched again", async () => {
+  const page = await openForecast();
+  await answerNoStation(page);
+  assert.ok(!isLoadingRecords(page));
+  page.returnAfter(1);
+  assert.equal(page.requestCount(), 0);
   page.returnAfter(30);
-  await answerForecast(page);
+  await answerForecast(page, DAYS);
   await answerDiscussion(page, "a", "SHORT TERM");
-  assert.equal(page.requestCount(), 0, "records that loaded are reused");
-  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor, 1 mile away · since 1901");
+  assert.equal(page.requestCount(), 0);
 });
 
 test("records still arrive if a refresh fails while they load", async () => {
-  const page = openPage({ hasModules: true, records: fakeRecords() });
-  await answerForecast(page);
-  await answerDiscussion(page, "a", "SHORT TERM");
+  const page = await openForecast();
   page.returnAfter(30);
   await page.answer("points.php", { error: "Unavailable" }, false);
-  await page.answer("StnData", { name: "Ann Arbor" });
-  assert.equal(page.get("records-source").textContent, "Records from Ann Arbor, 1 mile away · since 1901");
-  assert.ok(!page.get("section-periods").classList.contains("records-loading"));
+  await answerStation(page, ANN_ARBOR);
+  await answerRecords(page);
+  assert.equal(source(page), FROM_ANN_ARBOR);
+  assert.ok(!isLoadingRecords(page));
 });
 
 test("a location without records doesn't show where the last one's came from", async () => {
-  const records = { ...fakeRecords(), load: (request) => request("StnData", {}) };
-  const page = openPage({ hasModules: true, records });
-  await answerForecast(page);
-  await page.answer("StnData", null);
-
-  page.setRecords({ loadSaved: () => ({ name: "Chicago" }) });
-  page.submit("60601");
-  await page.answer("geocode.php", { lat: 41.88, lon: -87.62 });
-  await answerForecast(page);
-  await page.answer("StnData", { error: "Down" }, false);
-  assert.equal(page.get("records-source").textContent, "Records from Chicago, 1 mile away · since 1901");
-
-  page.setRecords({ loadSaved: () => null });
-  page.submit("48104");
-  await page.answer("geocode.php", { lat: 42.279, lon: -83.7838 });
-  await answerForecast(page);
-  assert.equal(page.get("records-source").textContent, "");
+  const page = await openForecast();
+  await answerStation(page, ANN_ARBOR);
+  await answerRecords(page);
+  await chooseChicago(page);
+  assert.equal(source(page), "");
+  await answerNoStation(page);
+  assert.equal(source(page), "");
 });
 
 /** All the text in an element, in order. */
 const texts = (el) => [el.textContent, ...el.children.flatMap(texts)].filter(Boolean);
 
 test("the cards show the forecast right away, and each record once it arrives", async () => {
-  const periods = [
-    { name: "Today", isDaytime: true, temperature: 40, shortForecast: "Sunny" },
-    { name: "Tonight", isDaytime: false, temperature: 27, shortForecast: "Clear" },
-  ].map((period) => ({ ...period, endTime: "2026-12-30T06:00:00-05:00" }));
-  const page = openPage({ hasModules: true, records: fakeRecords() });
-  await answerForecast(page, { properties: { periods } });
+  const page = await openForecast();
   const cards = page.get("period-strip").children;
   assert.deepEqual(cards.map(texts), [["Today", "40°", "Sunny"], ["Tonight", "27°", "Clear"]]);
   assert.deepEqual(cards.map((card) => card.classList.contains("period-card--night")), [false, true]);
 
-  await page.answer("StnData", { name: "Ann Arbor", record: { value: 41, year: "2015" } });
+  await answerStation(page, ANN_ARBOR);
+  await answerRecords(page);
   assert.deepEqual(cards.map(texts), [
     ["Today", "40°", "Sunny", "Near record high 41° (2015)"],
-    ["Tonight", "27°", "Clear", "Below record low 41° (2015)"],
+    ["Tonight", "27°", "Clear", "Below record low 28° (2015)"],
   ]);
   const lines = cards.map((card) => card.children.at(-1));
   assert.ok(lines.every((line) => line.classList.contains("period-card__record--near")));

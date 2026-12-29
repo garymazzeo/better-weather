@@ -23,6 +23,8 @@
   let chartTimeZone = "UTC";
   /** Finds, loads, refreshes and saves the location; from js/currentLocation.js. */
   let currentLocation = null;
+  /** Saves, reuses and requests the periods' records; from js/records.js. */
+  let periodRecords = null;
   /** While looking up or loading a place, when the location controls do nothing. */
   let isLoading = false;
 
@@ -1133,80 +1135,36 @@
     });
   }
 
-  function requestAcis(request, method, params) {
-    const options = {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(params),
-    };
-    return request("https://data.rcc-acis.org/" + method, options, 30000);
-  }
-
-  /** The last records that loaded, reused while the location and dates stay the same. */
-  let loadedRecords = { key: "", records: null };
-
   /**
    * Add record highs and lows to the period cards. The forecast is fine without them.
    * @param {HTMLElement[]} lines - from renderPeriodCards
    */
   function showRecords(load, gridGeo, forecastGeo, lines) {
     const periods = (forecastGeo.properties || {}).periods || [];
-    const section = $("section-periods");
-    const source = $("records-source");
     const elevation = (gridGeo.properties || {}).elevation;
     const hasMeters = elevation && typeof elevation.value === "number";
-    const place = {
+    const location = {
       lat: load.location.lat,
       lon: load.location.lon,
       feet: hasMeters ? elevation.value * 3.28084 : null,
     };
 
-    /* The last period's date changes once a day, when the forecast adds a new date */
-    const last = periods[periods.length - 1];
-    const key = [place.lat, place.lon, last && last.endTime.slice(0, 10)].join();
-    const hasLoaded = key === loadedRecords.key;
-
-    function show(records, isFadingIn) {
+    periodRecords.follow(load.getMore, location, periods, function (update) {
+      const records = update.records;
       function setText(el, text) {
         if (el.textContent === text) return;
         el.textContent = text;
-        el.classList.toggle("records-fade-in", isFadingIn);
+        el.classList.toggle("records-fade-in", update.isFresh);
       }
+      $("section-periods").classList.toggle("records-loading", update.isLoading);
       periods.forEach(function (period, i) {
-        const record = BetterWeatherRecords.find(period, records);
+        const record = records && BetterWeatherRecords.find(period, records);
         const content = BetterWeatherPeriodCard.describe(period, record);
         setText(lines[i], content.record);
         lines[i].classList.toggle("period-card__record--near", content.isNearRecord);
       });
-      const station = BetterWeatherRecords.stationFacts(records);
-      setText(source, BetterWeatherPeriodCard.describeSource(station));
-    }
-
-    section.classList.toggle("records-loading", !hasLoaded);
-    if (hasLoaded && loadedRecords.records) {
-      show(loadedRecords.records, false);
-      return;
-    }
-    source.textContent = "";
-    if (hasLoaded) return;
-    const storage = browserStorage();
-    const saved = BetterWeatherRecords.loadSaved(place, periods, storage);
-    if (saved) show(saved, false);
-    load.getMore({
-      get: function (request) {
-        const requestRecords = requestAcis.bind(null, request);
-        return BetterWeatherRecords.load(requestRecords, place, periods, storage);
-      },
-      show: function (records) {
-        loadedRecords = { key: key, records: records };
-        if (records) show(records, true);
-        section.classList.remove("records-loading");
-      },
-      /* The next refresh tries again */
-      fail: function (err) {
-        console.warn(err);
-        section.classList.remove("records-loading");
-      },
+      const station = records && BetterWeatherRecords.stationFacts(records);
+      setText($("records-source"), station ? BetterWeatherPeriodCard.describeSource(station) : "");
     });
   }
 
@@ -1730,6 +1688,7 @@
     BetterWeatherTheme.onChange(recolorGridCharts);
     initHourSelection();
 
+    periodRecords = BetterWeatherRecords.create({ storage: browserStorage() });
     currentLocation = BetterWeatherLocation.create({
       fetch: function (url, options) {
         return fetch(url, options);

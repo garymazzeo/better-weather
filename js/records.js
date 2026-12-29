@@ -3,8 +3,9 @@
  * (https://www.rcc-acis.org/docs_webservices.html).
  * Supplies facts only: BetterWeatherPeriodCard puts them into words.
  * Uses BetterWeatherPeriod to tell days from nights.
- * No page access: the caller passes in the function that makes requests, and the
- * storage that keeps the last location's records for the next visit.
+ * Owns saving, reusing and requesting them. No page access: the caller passes in the
+ * storage that keeps the last location's records for the next visit, and the location
+ * module's getMore, which makes the requests and drops late replies.
  */
 (function (global) {
   "use strict";
@@ -23,14 +24,22 @@
   const MAX_TRIES = 3;
 
   /**
-   * Saved for one location, the last one viewed: {lat, lon, searchedOn, station,
-   * byDate}. The position is from the station search, so short moves can't add up.
+   * Saved for one location, the last one viewed: {version, lat, lon, searchedOn,
+   * station, byDate}. The position is from the station search, so short moves can't add
+   * up.
    */
   const STORAGE_KEY = "better-weather-records";
+  /** Increase this when saved data changes, to look up again what older versions saved. */
+  const VERSION = 1;
+  /** For data saved before it had a version. Never changes. */
+  const FIRST_VERSION = 1;
   /** A location this close to the saved one, in miles, counts as the same. */
   const SAME_PLACE_MILES = 1;
   /** Days before searching for a station again. */
   const MAX_STATION_DAYS = 30;
+
+  /** The climate service can be slow, but not this slow. */
+  const TIMEOUT_MS = 30000;
 
   const DAY_MS = 86400000;
   /* Values above -100 degrees, which is all but the missing ones */
@@ -44,6 +53,19 @@
         Math.cos(lat2 * rad) *
         Math.pow(Math.sin(((lon2 - lon1) * rad) / 2), 2);
     return 3959 * 2 * Math.asin(Math.sqrt(a));
+  }
+
+  /**
+   * Call an ACIS method.
+   * @param {function(string, object, number): Promise} request - from the location module
+   */
+  function requestAcis(request, method, params) {
+    const options = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    };
+    return request("https://data.rcc-acis.org/" + method, options, TIMEOUT_MS);
   }
 
   /** Whether highs and lows both cover enough years and are still being reported. */
@@ -246,15 +268,16 @@
 
   /**
    * The records saved for this place, or null. They can lack some of the periods'
-   * dates. Deletes dates that have passed, and records for any other place.
+   * dates. Deletes dates that have passed, and records for any other location or saved
+   * by another version.
    */
-  function loadSaved(place, periods, storage) {
-    const today = periodDates(periods)[0];
-    if (!today) return null;
+  function loadSaved(place, today, storage) {
     try {
       const saved = JSON.parse(storage.getItem(STORAGE_KEY));
       if (!saved) return null;
-      if (!(milesBetween(saved.lat, saved.lon, place.lat, place.lon) <= SAME_PLACE_MILES)) {
+      const version = "version" in saved ? saved.version : FIRST_VERSION;
+      const miles = milesBetween(saved.lat, saved.lon, place.lat, place.lon);
+      if (version !== VERSION || !(miles <= SAME_PLACE_MILES)) {
         storage.removeItem(STORAGE_KEY);
         return null;
       }
@@ -285,27 +308,22 @@
 
   function save(records, storage) {
     try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(records));
+      storage.setItem(STORAGE_KEY, JSON.stringify(Object.assign({}, records, { version: VERSION })));
     } catch (e) {
       /* Blocked or full */
     }
   }
 
   /**
-   * Records for the periods' dates. Requests only the dates that aren't saved, unless
-   * it's time to search for a station again.
+   * Records for the dates. Requests only those that aren't saved, unless it's time to
+   * search for a station again.
    * @param {function(string, object): Promise} request - calls an ACIS method. Rejects
    *   once the location is outdated, so an old one's records are never saved.
-   * @param {object} place - {lat, lon, feet}, where feet can be null
-   * @param {object[]} periods - from the NWS forecast
-   * @param {Storage|null} storage - localStorage, or null if it is blocked
-   * @returns {Promise<object|null>} for find and stationFacts
+   * @param {object|null} saved - from loadSaved
+   * @returns {Promise<object|null>} saved itself if there is nothing to add
    */
-  function load(request, place, periods, storage) {
-    const dates = periodDates(periods);
-    if (!dates.length) return Promise.resolve(null);
+  function loadFresh(request, place, dates, saved, storage) {
     const today = dates[0];
-    const saved = loadSaved(place, periods, storage);
 
     function keep(records) {
       save(records, storage);
@@ -341,14 +359,18 @@
         return records || search();
       });
     } else {
-      /* The saved station still works if the search doesn't */
-      loaded = search()
-        .catch(function () {
-          return null;
-        })
-        .then(function (records) {
+      /* The saved station still works if the search doesn't, unless it lacks a date */
+      loaded = search().then(
+        function (records) {
           return records || addMissing();
-        });
+        },
+        function (err) {
+          return addMissing().then(function (records) {
+            if (!records) throw err;
+            return records;
+          });
+        }
+      );
     }
     return loaded.then(function (records) {
       return records || saved;
@@ -380,9 +402,76 @@
     };
   }
 
+  /**
+   * @param {object} options
+   * @param {Storage|null} options.storage - localStorage, or null if it is blocked
+   */
+  function create(options) {
+    const storage = options.storage;
+    /**
+     * The last records that finished loading: {location, dates, records}. The records are
+     * null if no station has any, so that the search isn't repeated.
+     */
+    let latest = null;
+
+    function isLoaded(location, dates) {
+      return (
+        !!latest &&
+        latest.location.lat === location.lat &&
+        latest.location.lon === location.lon &&
+        dates.every(function (date) {
+          return latest.dates.includes(date);
+        })
+      );
+    }
+
+    return {
+      /**
+       * Request the records for a forecast, and again after a failure, with an update each
+       * time there is something to draw.
+       * @param {function(object)} getMore - from the location module
+       * @param {object} location - {lat, lon, feet}, where feet can be null
+       * @param {object[]} periods - from the NWS forecast
+       * @param {function(object)} onUpdate - receives {records, isLoading, isFresh}:
+       *   first what is saved, unless the records loaded earlier still apply, then the
+       *   final records. After a failure, those are the saved ones again.
+       *   - records: for find and stationFacts, or null if there are none
+       *   - isLoading: whether another update follows
+       *   - isFresh: whether the records just arrived, and weren't already here
+       */
+      follow: function (getMore, location, periods, onUpdate) {
+        const dates = periodDates(periods);
+        /** What the first update showed. */
+        let shown = null;
+
+        getMore({
+          retryOnReturn: true,
+          get: function (request) {
+            if (!dates.length) return null;
+            if (isLoaded(location, dates)) {
+              shown = latest.records;
+              return shown;
+            }
+            shown = loadSaved(location, dates[0], storage);
+            onUpdate({ records: shown, isLoading: true, isFresh: false });
+            const requestRecords = requestAcis.bind(null, request);
+            return loadFresh(requestRecords, location, dates, shown, storage);
+          },
+          show: function (records) {
+            if (dates.length) latest = { location: location, dates: dates, records: records };
+            onUpdate({ records: records, isLoading: false, isFresh: records !== shown });
+          },
+          fail: function (err) {
+            console.warn(err);
+            onUpdate({ records: shown, isLoading: false, isFresh: false });
+          },
+        });
+      },
+    };
+  }
+
   global.BetterWeatherRecords = {
-    load: load,
-    loadSaved: loadSaved,
+    create: create,
     find: find,
     stationFacts: stationFacts,
   };

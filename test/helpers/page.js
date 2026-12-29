@@ -77,8 +77,16 @@ function element(page) {
   return el;
 }
 
-/** Not the theme, which reads styles, or the records, which make their own requests. */
-const MODULES = ["gridSeries.js", "chartLabels.js", "chartPlugins.js", "discussionText.js", "period.js", "periodCard.js"];
+/** Not the theme, which reads styles. */
+const MODULES = [
+  "gridSeries.js",
+  "chartLabels.js",
+  "chartPlugins.js",
+  "discussionText.js",
+  "period.js",
+  "periodCard.js",
+  "records.js",
+];
 
 /** Chart.js, as far as the page uses it. */
 class FakeChart {
@@ -94,10 +102,8 @@ class FakeChart {
  * @param {object} [options]
  * @param {boolean} [options.isFirstVisit] - without a saved place
  * @param {boolean} [options.hasModules] - run the page's other scripts too, to show forecasts
- * @param {object} [options.records] - stands in for the records module. By default, records
- *   never finish loading.
  */
-function openPage({ isFirstVisit = false, hasModules = false, records } = {}) {
+function openPage({ isFirstVisit = false, hasModules = false } = {}) {
   const page = { focused: null };
   const clock = { now: Date.parse("2026-12-29T15:00:00Z") };
   const elements = {};
@@ -106,6 +112,8 @@ function openPage({ isFirstVisit = false, hasModules = false, records } = {}) {
   const form = get("form-place");
   form.querySelector = (selector) => get(fields[selector.match(/name="(\w+)"/)[1]]);
 
+  const stored = new Map();
+  if (!isFirstVisit) stored.set("better-weather-location", '{"lat":42.279,"lon":-83.7838}');
   const pending = [];
   const repeating = [];
   const document = Object.assign(element(page), {
@@ -123,7 +131,11 @@ function openPage({ isFirstVisit = false, hasModules = false, records } = {}) {
     Intl,
     document,
     location: { href: "https://example.com/" },
-    localStorage: { getItem: () => (isFirstVisit ? null : '{"lat":42.279,"lon":-83.7838}'), setItem() {} },
+    localStorage: {
+      getItem: (key) => stored.get(key) ?? null,
+      setItem: (key, value) => void stored.set(key, value),
+      removeItem: (key) => void stored.delete(key),
+    },
     setInterval: (fn) => repeating.push(fn),
     setTimeout,
     clearTimeout,
@@ -131,6 +143,7 @@ function openPage({ isFirstVisit = false, hasModules = false, records } = {}) {
     navigator: {},
     BetterWeatherTheme: stub(),
     BetterWeatherGrid: stub(),
+    BetterWeatherRecords: stub(),
     BetterWeatherDiscussion: { parseSections: () => [], parse: () => [] },
     fetch: (url) => {
       url = decodeURIComponent(url);
@@ -146,11 +159,6 @@ function openPage({ isFirstVisit = false, hasModules = false, records } = {}) {
     context.window = context;
     context.Chart = FakeChart;
     context.SunCalc = stub();
-    context.BetterWeatherRecords = {
-      loadSaved: () => null,
-      load: () => new Promise(() => {}),
-      ...records,
-    };
     for (const file of MODULES) vm.runInContext(read(file), context);
   }
   context.now = () => clock.now;
@@ -173,8 +181,8 @@ function openPage({ isFirstVisit = false, hasModules = false, records } = {}) {
       repeating.forEach((fn) => fn());
     },
     requestCount: () => pending.length,
-    /** Change parts of what stands in for the records module. */
-    setRecords: (changes) => Object.assign(context.BetterWeatherRecords, changes),
+    /** What the browser saved, or undefined. */
+    saved: (key) => stored.get(key),
     async answer(part, data, ok) {
       const index = pending.findIndex(({ url }) => url.includes(part));
       assert.notEqual(index, -1, `no request for ${part}`);
