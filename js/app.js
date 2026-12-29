@@ -15,6 +15,10 @@
   let selectedHour = 0;
   let chartHours = [];
   let chartTimeline = null;
+  /** Whether the sun is up, for each of chartHours. */
+  let chartDaylight = [];
+  /** Name of the place on the page, for its title. */
+  let placeName = "";
   let hourFormatter = null;
   let chartTimeZone = "UTC";
   const STORAGE_KEY = "better-weather-location";
@@ -317,7 +321,11 @@
     const when = hourFormatter.format(new Date(chartHours[selectedHour]));
     const slider = $("hour-slider");
     slider.value = String(selectedHour);
-    const weather = BetterWeatherLabels.describeHour(chartTimeline, selectedHour);
+    const weather = BetterWeatherLabels.describeHour(
+      chartTimeline,
+      selectedHour,
+      chartDaylight[selectedHour]
+    );
     slider.setAttribute("aria-valuetext", weather ? when + ": " + weather : when);
     $("hour-when").textContent = when;
 
@@ -1082,6 +1090,9 @@
 
     chartHours = hourStarts;
     chartTimeline = timeline;
+    chartDaylight = hourStarts.map(function (ms) {
+      return BetterWeatherChartPlugins.isSunUp(ms + 1800000, lat, lon);
+    });
     $("hour-slider").max = String(n - 1);
     const kept = keepMs == null ? 0 : hourStarts.indexOf(keepMs);
     syncScroll(chartViews[0].scroller);
@@ -1293,6 +1304,21 @@
     });
   }
 
+  /**
+   * Title such as "Ann Arbor, MI, 43° Sunny — Better Weather", with the forecast for the
+   * hour it is now. Without the weather if that isn't loaded.
+   */
+  function updateTitle() {
+    const index = Math.floor((Date.now() - chartHours[0]) / 3600000);
+    const weather =
+      index >= 0 && index < chartHours.length
+        ? BetterWeatherLabels.briefWeather(chartTimeline, index, chartDaylight[index])
+        : "";
+    const start = [placeName, weather].filter(Boolean).join(", ");
+    const title = start ? start + " — Better Weather" : "Better Weather — NWS forecast";
+    if (document.title !== title) document.title = title;
+  }
+
   function updateLocationReadout(pointsData) {
     const props = pointsData.properties || {};
     const rel = props.relativeLocation;
@@ -1302,9 +1328,9 @@
       city = rel.properties.city || "";
       state = rel.properties.state || "";
     }
-    const place = [city, state].filter(Boolean).join(", ");
-    document.title = place ? place + " — Better Weather" : "Better Weather — NWS forecast";
-    const line = place || "Forecast loaded";
+    placeName = [city, state].filter(Boolean).join(", ");
+    updateTitle();
+    const line = placeName || "Forecast loaded";
     const el = $("location-summary");
     if (el) el.textContent = line;
     const heroRead = $("location-readout-hero");
@@ -1640,6 +1666,7 @@
         setChartLoadingUi(false);
 
         const chartsOk = buildGridCharts(pointsData, timeline);
+        updateTitle();
 
         const sub = $("chart-subtitle");
         if (sub) {
@@ -1835,6 +1862,8 @@
     }
 
     document.addEventListener("visibilitychange", onTabVisible);
+    /* The next hour's weather is already loaded, so a tab left open stays right */
+    setInterval(updateTitle, 60000);
     BetterWeatherTheme.onChange(recolorGridCharts);
     initHourSelection();
 

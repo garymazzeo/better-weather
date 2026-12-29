@@ -73,11 +73,34 @@
   }
 
   /** NWS words for the percentage of the sky that clouds cover. */
-  function skyWords(percent) {
-    if (percent <= 5) return "clear";
-    if (percent <= 25) return "mostly clear";
+  function skyWords(percent, isDay) {
+    if (percent <= 5) return isDay ? "sunny" : "clear";
+    if (percent <= 25) return isDay ? "mostly sunny" : "mostly clear";
     if (percent <= 50) return "partly cloudy";
     return percent <= 87 ? "mostly cloudy" : "cloudy";
+  }
+
+  /** Each kind of precipitation and thunder in an hour, or else the sky if it is known. */
+  function conditions(timeline, index, isDay) {
+    const weather = timeline.weather[index];
+    const sky = timeline.skyCover[index];
+    const types = Object.keys(SPOKEN_TYPES).filter(function (type) {
+      return weather[type] > 0;
+    });
+    if (!types.length) return isMissing(sky) ? [] : [skyWords(sky, isDay)];
+    return types.map(function (type) {
+      return spokenLikelihood(SPOKEN_TYPES[type], weather[type]);
+    });
+  }
+
+  /** An hour's temperature and first condition, such as "43° Sunny", for the page title. */
+  function briefWeather(timeline, index, isDay) {
+    const temperature = timeline.temperatureF[index];
+    const condition = conditions(timeline, index, isDay)[0];
+    const parts = [];
+    if (!isMissing(temperature)) parts.push(formatValue("temperature", temperature));
+    if (condition) parts.push(condition.charAt(0).toUpperCase() + condition.slice(1));
+    return parts.join(" ");
   }
 
   /**
@@ -85,23 +108,16 @@
    * precipitation, wind 12 mph". Leaves out what isn't known.
    * @param {object} timeline - from BetterWeatherGrid.buildHourlyTimeline
    */
-  function describeHour(timeline, index) {
+  function describeHour(timeline, index, isDay) {
     const temperature = timeline.temperatureF[index];
-    const sky = timeline.skyCover[index];
     const chance = timeline.pop[index];
     const wind = timeline.windMph[index];
-    const weather = timeline.weather[index];
-    const parts = [];
+    const hazards = timeline.weather[index].hazards;
+    let parts = [];
     if (!isMissing(temperature)) parts.push(formatValue("temperature", temperature));
-    const types = Object.keys(SPOKEN_TYPES).filter(function (type) {
-      return weather[type] > 0;
-    });
-    types.forEach(function (type) {
-      parts.push(spokenLikelihood(SPOKEN_TYPES[type], weather[type]));
-    });
-    if (!types.length && !isMissing(sky)) parts.push(skyWords(sky));
-    Object.keys(weather.hazards).forEach(function (type) {
-      const isInStorms = weather.hazards[type] in STORM_HAIL;
+    parts = parts.concat(conditions(timeline, index, isDay));
+    Object.keys(hazards).forEach(function (type) {
+      const isInStorms = hazards[type] in STORM_HAIL;
       parts.push(nwsName(type).toLowerCase() + (isInStorms ? " in any storms" : ""));
     });
     if (chance > 0) parts.push(formatValue("percent", chance) + " chance of precipitation");
@@ -247,6 +263,7 @@
   global.BetterWeatherLabels = {
     formatValue: formatValue,
     describeHour: describeHour,
+    briefWeather: briefWeather,
     formatLabel: formatLabel,
     legendWidth: legendWidth,
     formatHour: formatHour,

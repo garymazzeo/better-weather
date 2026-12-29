@@ -42,10 +42,37 @@ test("the hour slider says the weather with the time", async () => {
   assert.match(page.get("hour-when").textContent, /5 PM$/);
 });
 
-test("the page title includes the place", async () => {
+test("the page title has the place and its weather this hour", async () => {
   const page = openPage({ hasModules: true });
   await page.answer("points.php", points("DTX", "Ann Arbor"));
   assert.equal(page.document.title, "Ann Arbor — Better Weather");
+  await page.answer("gridpoints/DTX/1,1/forecast", PERIODS);
+  await page.answer("gridpoints/DTX/1,1", {
+    properties: {
+      temperature: {
+        values: [
+          { validTime: "2026-12-29T15:00:00+00:00/PT1H", value: 0 },
+          { validTime: "2026-12-29T16:00:00+00:00/PT1H", value: 5 },
+        ],
+      },
+      skyCover: { values: [{ validTime: "2026-12-29T15:00:00+00:00/PT2H", value: 100 }] },
+    },
+  });
+  assert.equal(page.document.title, "Ann Arbor, 32° Cloudy — Better Weather");
+  page.wait(61);
+  assert.equal(page.document.title, "Ann Arbor, 41° Cloudy — Better Weather");
+  page.wait(60);
+  assert.equal(page.document.title, "Ann Arbor — Better Weather");
+});
+
+test("the page title doesn't show the last place's weather for a new one", async () => {
+  const page = openPage({ hasModules: true });
+  await answerForecast(page);
+  await answerDiscussion(page, "a", "SHORT TERM");
+  page.submit("60601");
+  await page.answer("geocode.php", { lat: 41.88, lon: -87.62 });
+  await page.answer("points.php", points("LOT", "Chicago"));
+  assert.equal(page.document.title, "Chicago — Better Weather");
 });
 
 test("a short time away doesn't reload the forecast, but a longer one does", async () => {

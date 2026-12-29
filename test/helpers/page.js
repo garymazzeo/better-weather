@@ -105,6 +105,7 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
   form.querySelector = (selector) => get(fields[selector.match(/name="(\w+)"/)[1]]);
 
   const pending = [];
+  const repeating = [];
   const document = Object.assign(element(page), {
     readyState: "complete",
     visibilityState: "visible",
@@ -121,6 +122,7 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
     document,
     location: { href: "https://example.com/" },
     localStorage: { getItem: () => (isFirstVisit ? null : '{"lat":42.279,"lon":-83.7838}'), setItem() {} },
+    setInterval: (fn) => repeating.push(fn),
     BetterWeatherTheme: stub(),
     BetterWeatherGrid: stub(),
     BetterWeatherDiscussion: { parseSections: () => [], parse: () => [] },
@@ -155,6 +157,11 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
     returnAfter(minutes) {
       clock.now += minutes * 60000;
       document.fire("visibilitychange");
+    },
+    /** Leave the tab open for some minutes. */
+    wait(minutes) {
+      clock.now += minutes * 60000;
+      repeating.forEach((fn) => fn());
     },
     requestCount: () => pending.length,
     async answer(part, data, ok) {

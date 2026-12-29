@@ -26,7 +26,7 @@ Run `npm run lint` to check the scripts in `js/`. It rejects `var`, and `let` wh
 
 ## Deployment
 
-Build is the repo itself: deploy `index.html`, `icon.svg`, `icon.png`, `css/`, `fonts/`, `js/` (including `js/vendor/chart.umd.min.js`), and `api/*.php` (including `geocode.php` for ZIP/city lookup) to a host that runs PHP (Apache, nginx + php-fpm, etc.) with the document root pointing at this tree.
+Build is the repo itself: deploy `index.html`, `icon.svg`, `css/`, `fonts/`, `js/` (including `js/vendor/chart.umd.min.js`), and `api/*.php` (including `geocode.php` for ZIP/city lookup) to a host that runs PHP (Apache, nginx + php-fpm, etc.) with the document root pointing at this tree.
 
 ## License
 
