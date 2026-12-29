@@ -423,8 +423,9 @@
   function loadFresh(request, place, dates, saved, storage) {
     const today = dates[0];
 
+    /* Without the elevation the station may be a poor choice, so search again next visit */
     function keep(records) {
-      if (!records.error) save(records, storage);
+      if (!records.error && place.feet !== null) save(records, storage);
       return records;
     }
 

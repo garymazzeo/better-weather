@@ -8,7 +8,13 @@ const vm = require("node:vm");
 
 const window = {};
 const source = fs.readFileSync(path.join(__dirname, "..", "js", "currentLocation.js"), "utf8");
-vm.runInNewContext(source, { window, AbortController, setTimeout, clearTimeout });
+vm.runInNewContext(source, {
+  window,
+  AbortController,
+  /* Looked up on each call, so that a test can replace them */
+  setTimeout: (...args) => setTimeout(...args),
+  clearTimeout: (...args) => clearTimeout(...args),
+});
 const { create } = window.BetterWeatherLocation;
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -18,7 +24,9 @@ const ANN_ARBOR = { lat: 42.279, lon: -83.7838, zip: "48104", city: "", state: "
 function section(name, log, extra) {
   return {
     get: (request, load) => request(`${name}/${load.points.id}`),
+    start: () => {},
     show: (data) => void log.push(`${name}: ${data}`),
+    fail: (err) => void log.push(`no ${name}: ${err.message}`),
     ...extra,
   };
 }
@@ -27,12 +35,13 @@ function section(name, log, extra) {
  * The module without a page. Requests ignore being canceled, as one does whose reply is
  * already on its way, so the tests can answer them late.
  */
-function open({ sections = () => [], saved = ANN_ARBOR } = {}) {
+function open({ sections = () => [], saved = ANN_ARBOR, onFound = () => {} } = {}) {
   const log = [];
   const pending = [];
   const positions = [];
   const clock = { now: 1e12 };
   const stored = { value: saved && JSON.stringify(saved) };
+  const made = sections(log);
   const locations = create({
     fetch: (url, options) =>
       new Promise((resolve, reject) => {
@@ -46,15 +55,19 @@ function open({ sections = () => [], saved = ANN_ARBOR } = {}) {
     geolocation: { getCurrentPosition: (found, failed) => positions.push({ found, failed }) },
     storage: { getItem: () => stored.value, setItem: (key, value) => (stored.value = value) },
     now: () => clock.now,
-    sections: sections(log),
+    sections: made,
     onStart: (load) => log.push(`${load.isRefresh ? "refresh" : "load"} ${load.location.lat}`),
-    onFound: (load) => log.push(`found ${load.points.id}`),
-    onFail: (err) => log.push(`failed: ${err.message}`),
+    onFound: (load) => {
+      onFound();
+      log.push(`found ${load.points.id}`);
+    },
+    onFail: (err) => log.push(`failed: ${err ? err.message : "every section"}`),
     onFinish: () => log.push("finished"),
   });
   locations.openSaved();
   return {
     locations,
+    sections: made,
     log,
     positions,
     pending,
@@ -200,6 +213,7 @@ test("a new section needs no check for outdated replies, and can ask for more la
   let mapsAsked = 0;
   const radar = (log) => ({
     get: (request, load) => request(`radar/${load.points.id}`),
+    start: () => {},
     show(data, load) {
       log.push(`radar: ${data}`);
       /* As when the visitor scrolls to it */
@@ -216,7 +230,7 @@ test("a new section needs no check for outdated replies, and can ask for more la
   await page.answer("points.php", { id: "DTX" });
   await page.answer("sky/DTX", "clear");
   await page.answer("radar/DTX", "rain");
-  assert.deepEqual(page.log.slice(-2), ["finished", "radar: rain"]);
+  assert.deepEqual(page.log.slice(-2), ["radar: rain", "finished"]);
 
   showMap();
   await page.answer("map/DTX", "Michigan");
@@ -276,27 +290,206 @@ test("a request that takes too long fails without stopping the others", async ()
   assert.ok(!page.find("sky").options.signal.aborted);
 });
 
-test("a section with its own fail doesn't fail the load, and one without does", async () => {
+const twoSections = (log) => [section("sky", log), section("wind", log)];
+
+/** A page with a first load whose sections were answered: true if they loaded. */
+async function openTwo(sky, wind) {
+  const page = open({ sections: twoSections });
+  await page.answer("points.php", { id: "DTX" });
+  await page.answer("sky/DTX", sky ? "clear" : { error: "Down" }, sky);
+  await page.answer("wind/DTX", wind ? "calm" : { error: "Down" }, wind);
+  return page;
+}
+const urls = (page) => page.pending.map(({ url }) => url);
+
+test("a section that fails doesn't stop the others, or fail the load", async () => {
+  const page = await openTwo(false, true);
+  assert.deepEqual(after(page.log, "found DTX"), ["no sky: Down", "wind: calm", "finished"]);
+});
+
+test("the load fails once every section has", async () => {
+  const page = await openTwo(false, false);
+  assert.deepEqual(after(page.log, "found DTX"), [
+    "no sky: Down",
+    "no wind: Down",
+    "failed: every section",
+    "finished",
+  ]);
+});
+
+test("a section that can't show its data has failed", async () => {
   const page = open({
     sections: (log) => [
-      section("sky", log),
-      section("text", log, { fail: (err) => log.push(`no text: ${err.message}`) }),
+      section("sky", log, {
+        show: () => {
+          throw new Error("Nothing to plot");
+        },
+      }),
+      section("wind", log),
     ],
   });
   await page.answer("points.php", { id: "DTX" });
-  await page.answer("text/DTX", { error: "Unavailable" }, false);
-  assert.equal(page.log.at(-1), "no text: Unavailable");
-  await page.answer("sky/DTX", { error: "Down" }, false);
-  assert.deepEqual(page.log.slice(-2), ["failed: Down", "finished"]);
+  await page.answer("sky/DTX", "clear");
+  assert.equal(page.log.at(-1), "no sky: Nothing to plot");
+  await page.answer("wind/DTX", "calm");
+  page.locations.refreshIfNeeded();
+  assert.deepEqual(urls(page), ["sky/DTX"]);
 });
 
-test("a location that fails to load isn't saved", async () => {
-  const page = open({ sections: oneSection });
+test("a location is saved once it is found, even if every section then fails", async () => {
+  const page = open({ sections: twoSections });
   page.locations.choose({ zip: "60601" }, notExpected);
   await page.answer("geocode.php", CHICAGO);
-  await page.answer("lat=41.88", { error: "Down" }, false);
-  assert.deepEqual(page.log.slice(-2), ["failed: Down", "finished"]);
   assert.deepEqual(page.saved(), ANN_ARBOR);
+  await page.answer("lat=41.88", { id: "LOT" });
+  assert.equal(page.saved().zip, "60601");
+});
+
+test("a location that isn't found isn't saved, or one that onFound rejects", async () => {
+  for (const ok of [false, true]) {
+    const page = open({
+      sections: oneSection,
+      onFound: () => {
+        throw new Error("No forecast here");
+      },
+    });
+    page.locations.choose({ zip: "60601" }, notExpected);
+    await page.answer("geocode.php", CHICAGO);
+    await page.answer("lat=41.88", { error: "Down" }, ok);
+    assert.deepEqual(page.log.slice(-2), [`failed: ${ok ? "No forecast here" : "Down"}`, "finished"]);
+    assert.deepEqual(page.saved(), ANN_ARBOR);
+  }
+});
+
+test("a section can be tried again by itself", async () => {
+  const page = await openTwo(false, true);
+  page.locations.retrySection(page.sections[0]);
+  page.locations.retrySection(page.sections[0]);
+  assert.deepEqual(urls(page), ["sky/DTX"], "once, though asked twice");
+  await page.answer("sky/DTX", { error: "Still down" }, false);
+  assert.equal(page.log.at(-1), "no sky: Still down");
+  page.locations.retrySection(page.sections[0]);
+  await page.answer("sky/DTX", "clear");
+  assert.equal(page.log.at(-1), "sky: clear");
+});
+
+test("trying a section again while the others load still ends the load", async () => {
+  const page = open({ sections: twoSections });
+  await page.answer("points.php", { id: "DTX" });
+  await page.answer("sky/DTX", { error: "Down" }, false);
+  page.locations.retrySection(page.sections[0]);
+  await page.answer("wind/DTX", { error: "Down" }, false);
+  assert.equal(page.log.at(-1), "no wind: Down");
+  await page.answer("sky/DTX", { error: "Down" }, false);
+  assert.deepEqual(page.log.slice(-2), ["failed: every section", "finished"]);
+});
+
+test("coming back tries only the failed sections again, until they load", async () => {
+  const page = await openTwo(false, true);
+  page.locations.refreshIfNeeded();
+  page.locations.refreshIfNeeded();
+  assert.deepEqual(urls(page), ["sky/DTX"]);
+  await page.answer("sky/DTX", "clear");
+  page.locations.refreshIfNeeded();
+  assert.equal(page.pending.length, 0);
+});
+
+test("coming back tries a failed section again while another is still loading", async () => {
+  const page = open({ sections: twoSections });
+  await page.answer("points.php", { id: "DTX" });
+  await page.answer("sky/DTX", { error: "Down" }, false);
+  page.locations.refreshIfNeeded();
+  assert.deepEqual(urls(page), ["wind/DTX", "sky/DTX"]);
+});
+
+test("trying a failed load again is another first load, since nothing is shown", async () => {
+  const page = await openTwo(false, false);
+  page.locations.retry();
+  page.locations.retry();
+  assert.equal(page.log.at(-1), "load 42.279");
+  assert.equal(page.pending.length, 1);
+});
+
+test("sections know when they last updated, and a new location starts over", async () => {
+  const times = [];
+  const page = open({
+    sections: (log) => [
+      section("sky", log, { fail: (err, load) => times.push(load.updatedAt) }),
+      section("wind", log),
+    ],
+  });
+  const start = 1e12;
+  await page.answer("points.php", { id: "DTX" });
+  page.wait(1);
+  await page.answer("sky/DTX", "clear");
+  await page.answer("wind/DTX", "calm");
+  page.wait(20);
+  page.locations.refreshIfNeeded();
+  await page.answer("points.php", { id: "DTX" });
+  await page.answer("sky/DTX", { error: "Down" }, false);
+  page.locations.choose({ zip: "60601" }, notExpected);
+  await page.answer("geocode.php", CHICAGO);
+  await page.answer("points.php", { id: "LOT" });
+  await page.answer("sky/LOT", { error: "Down" }, false);
+  assert.deepEqual(times, [start + 60000, null]);
+});
+
+test("a refresh that can't find the location fails every section, which can be tried again", async () => {
+  const page = await openTwo(true, true);
+  page.wait(10);
+  page.locations.refreshIfNeeded();
+  await page.answer("points.php", { error: "Down" }, false);
+  assert.deepEqual(after(page.log, "refresh 42.279"), [
+    "no sky: Down",
+    "no wind: Down",
+    "failed: Down",
+    "finished",
+  ]);
+  page.locations.retrySection(page.sections[0]);
+  await page.answer("sky/DTX", "clear");
+  assert.equal(page.log.at(-1), "sky: clear");
+  page.locations.refreshIfNeeded();
+  assert.deepEqual(urls(page), ["wind/DTX"], "only the one that still needs it");
+});
+
+test("trying a refresh that failed again keeps what is shown", async () => {
+  const page = await openTwo(true, true);
+  page.wait(10);
+  page.locations.refreshIfNeeded();
+  await page.answer("points.php", { error: "Down" }, false);
+  page.locations.retry();
+  assert.equal(page.log.at(-1), "refresh 42.279");
+});
+
+test("a location still loading shows nothing while another is looked up", async () => {
+  const page = open({ sections: twoSections });
+  page.locations.choose({ zip: "60601" }, notExpected);
+  await page.answer("points.php", { id: "DTX" });
+  assert.deepEqual(page.log, ["load 42.279"]);
+  assert.deepEqual(page.saved(), ANN_ARBOR);
+  await page.answer("geocode.php", CHICAGO);
+  assert.deepEqual(page.log, ["load 42.279", "load 41.88"]);
+});
+
+test("a location still loading goes on once the lookup of another fails", async () => {
+  const page = open({ sections: twoSections });
+  const errors = [];
+  page.locations.choose({ zip: "00000" }, (err) => errors.push(err.message));
+  await page.answer("points.php", { id: "DTX" });
+  await page.answer("geocode.php", { error: "No match" }, false);
+  assert.deepEqual(errors, ["No match"]);
+  assert.deepEqual(page.log, ["load 42.279", "found DTX"]);
+});
+
+test("a location still loading doesn't wait forever for a lookup, such as an ignored prompt", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const page = open({ sections: twoSections });
+  page.locations.chooseCurrentPosition(notExpected);
+  await page.answer("points.php", { id: "DTX" });
+  assert.equal(page.log.at(-1), "load 42.279");
+  t.mock.timers.tick(15000);
+  await settle();
+  assert.equal(page.log.at(-1), "found DTX");
 });
 
 test("refreshes the current location only once its forecast is 10 minutes old", async () => {
@@ -320,17 +513,11 @@ test("refreshes the current location only once its forecast is 10 minutes old", 
   assert.equal(page.log.at(-1), "refresh 42.279");
 });
 
-test("refreshes at once after a failure, or a section that couldn't show everything", async () => {
-  const failed = open();
-  await failed.answer("points.php", { error: "Down" }, false);
-  failed.locations.refreshIfNeeded();
-  assert.equal(failed.log.at(-1), "refresh 42.279");
-
-  const partial = open({ sections: (log) => [section("sky", log, { show: () => false })] });
-  await partial.answer("points.php", { id: "DTX" });
-  await partial.answer("sky/DTX", "clear");
-  partial.locations.refreshIfNeeded();
-  assert.equal(partial.log.at(-1), "refresh 42.279");
+test("loads at once after a failure", async () => {
+  const page = open();
+  await page.answer("points.php", { error: "Down" }, false);
+  page.locations.refreshIfNeeded();
+  assert.equal(page.log.at(-1), "load 42.279");
 });
 
 test("a new location replaces a refresh of the last one", async () => {
@@ -376,7 +563,8 @@ test("a refresh that fails doesn't stop what a section is still getting", async 
     page.locations.refreshIfNeeded();
     if (failing !== "points.php") await page.answer("points.php", { id: "DTX" });
     await page.answer(failing, { error: "Down" }, false);
-    assert.deepEqual(page.log.slice(-2), ["failed: Down", "finished"]);
+    const reason = failing === "points.php" ? "Down" : "every section";
+    assert.deepEqual(page.log.slice(-2), [`failed: ${reason}`, "finished"]);
     await page.answer("records", "1901");
     assert.equal(page.log.at(-1), "records: 1901");
   }

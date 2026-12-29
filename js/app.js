@@ -25,32 +25,86 @@
   let currentLocation = null;
   /** Saves, reuses and requests the periods' records and averages; from js/records.js. */
   let periodRecords = null;
-  /** While looking up or loading a place, when the location controls do nothing. */
-  let isLoading = false;
+  /**
+   * What the open location dialog is waiting for: "lookup", then the location that was
+   * looked up, or null. The dialog closes when the weather service recognizes that
+   * location, but not for any other.
+   */
+  let dialogAwaits = null;
+  /** The message about the lookup that is on, or null. */
+  let lookupMessage = null;
+  /** The error if the last load failed altogether, or null. */
+  let loadError = null;
+  /**
+   * The elevation of the location on the page, in feet or null if it isn't known: {promise,
+   * resolve}. Comes with the chart data, and records need it.
+   */
+  let elevation = null;
 
   function $(id) {
     return document.getElementById(id);
   }
 
-  function setStatus(id, message, kind) {
-    const el = $(id);
-    el.hidden = !message;
-    el.textContent = message;
-    el.className = "status-banner";
-    if (kind) el.classList.add("status-banner--" + kind);
-    el.setAttribute("role", kind === "error" ? "alert" : "status");
+  /** Where the focus goes when the "Try again" that has it goes away. */
+  const AFTER_RETRY = {
+    "status-banner": "btn-change-location",
+    "periods-note": "periods-heading",
+    "chart-note": "chart-heading",
+    "discussion-note": "discussion-heading",
+  };
+
+  /**
+   * Show a message, or hide it if it is empty.
+   * @param {string} id - of the box. The ids in it start the same, with -text and -retry.
+   * @param {string} message
+   * @param {string} [kind] - "loading" or "error"
+   * @param {boolean} [canRetry] - with "Try again", which does nothing while loading
+   */
+  function setStatus(id, message, kind, canRetry) {
+    const box = $(id);
+    const text = $(id + "-text");
+    const retry = $(id + "-retry");
+    if (retry) {
+      if (kind === "loading") retry.setAttribute("aria-disabled", "true");
+      else retry.removeAttribute("aria-disabled");
+      if (!canRetry && document.activeElement === retry) $(AFTER_RETRY[id]).focus();
+      retry.hidden = !canRetry;
+    }
+    box.hidden = !message;
+    box.className = "status-banner";
+    if (kind) box.classList.add("status-banner--" + kind);
+    text.setAttribute("role", kind === "error" ? "alert" : "status");
+    text.textContent = message;
   }
 
-  /** Show a message where it can be seen: in the location dialog if that is open. */
+  /**
+   * Show a message about the location form: in the dialog if that is open. If not, an error
+   * goes with that of a failed load, which can still be tried again.
+   */
   function showStatus(message, kind) {
-    const isInDialog = $("location-dialog").open;
-    setStatus("dialog-status", isInDialog ? message : "", kind);
-    setStatus("status-banner", isInDialog ? "" : message, kind);
+    if ($("location-dialog").open) {
+      setStatus("dialog-status", message, kind);
+    } else if (kind === "error" && loadError) {
+      setStatus("status-banner", message.replace(/\.$/, "") + ". " + loadError, kind, true);
+    } else {
+      setStatus("status-banner", message, kind);
+    }
   }
 
-  function hideStatus() {
-    setStatus("dialog-status", "");
-    setStatus("status-banner", "");
+  /** Show the error of a failed load, or nothing if it didn't fail. */
+  function showLoadError() {
+    if (loadError) setStatus("status-banner", loadError, "error", true);
+    else setStatus("status-banner", "");
+  }
+
+  function isLoadingStatus(id) {
+    return !$(id).hidden && $(id + "-text").getAttribute("role") === "status";
+  }
+
+  /** Say that the page is loading. Keeps "Try again" if it has the focus. */
+  function showLoading(message) {
+    const isRetry = document.activeElement === $("status-banner-retry");
+    setStatus("status-banner", message, "loading", isRetry);
   }
 
   /** Call back with each field of both location forms. */
@@ -61,32 +115,15 @@
     });
   }
 
-  /** Uses aria-disabled and readOnly, since disabling a control takes the focus from it. */
-  function setLoading(loading) {
-    isLoading = loading;
-    [
-      "btn-geolocate",
-      "btn-geolocate-hero",
-      "btn-change-location",
-      "btn-load-place",
-      "btn-load-place-hero",
-    ].forEach(function (id) {
-      if (loading) $(id).setAttribute("aria-disabled", "true");
-      else $(id).removeAttribute("aria-disabled");
-    });
-    forEachPlaceInput(function (input) {
-      input.readOnly = loading;
-    });
-  }
-
-  /** A loading message is still true after the dialog closes, but its errors are not. */
+  /** A lookup goes on after the dialog closes, but its errors are no longer of use. */
   function onLocationDialogClose() {
-    const status = $("dialog-status");
-    if (!status.hidden && status.getAttribute("role") === "status") {
-      showStatus(status.textContent, "loading");
-    } else {
-      setStatus("dialog-status", "");
+    /* This event comes late, so the dialog can already be open again */
+    if ($("location-dialog").open) return;
+    if (isLoadingStatus("dialog-status")) {
+      setStatus("status-banner", $("dialog-status-text").textContent, "loading");
     }
+    setStatus("dialog-status", "");
+    dialogAwaits = null;
     markInvalidField(null);
   }
 
@@ -167,6 +204,13 @@
     } catch (e) {
       return iso;
     }
+  }
+
+  /** The time, with the day unless that is today. */
+  function formatUpdatedAt(ms) {
+    const date = new Date(ms);
+    if (date.toDateString() !== new Date(Date.now()).toDateString()) return formatShortTime(ms);
+    return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   }
 
   function makeHourFormatter(timeZone) {
@@ -669,23 +713,52 @@
     sleet: { label: "Sleet", colorName: "sleet" },
   };
 
-  function buildGridCharts(pointsData, timeline) {
+  /**
+   * What there is to show of the timeline: {showA, showB, showC, thunder, hasThunder, types,
+   * totals, hazards}. Throws if there is nothing.
+   */
+  function findPlots(timeline) {
+    if (!timeline.hourStarts.length) {
+      throw new Error("No hourly grid data returned for this location.");
+    }
+    const wx = timeline.weather || [];
+    const thunder = BetterWeatherGrid.thunderLine(timeline);
+    const hasThunder = hasNumericSeries(thunder);
+    const plots = {
+      showA:
+        hasNumericSeries(timeline.temperatureF) ||
+        hasNumericSeries(timeline.dewpointF) ||
+        hasNumericSeries(timeline.windChillF),
+      showB: hasNumericSeries(timeline.windMph) || hasNumericSeries(timeline.gustMph),
+      showC:
+        hasNumericSeries(timeline.relativeHumidity) ||
+        hasNumericSeries(timeline.pop) ||
+        hasNumericSeries(timeline.skyCover) ||
+        hasThunder,
+      thunder: thunder,
+      hasThunder: hasThunder,
+      types: BetterWeatherGrid.precipitationTypes(wx),
+      totals: BetterWeatherGrid.precipitationTotals(timeline),
+      hazards: BetterWeatherGrid.hazardRows(wx),
+    };
+    const hasAny =
+      plots.showA ||
+      plots.showB ||
+      plots.showC ||
+      plots.types.length ||
+      plots.totals.liquid ||
+      plots.hazards.length;
+    if (!hasAny) throw new Error("Grid forecast has no plottable data.");
+    return plots;
+  }
+
+  /** @param {object} plots - from findPlots */
+  function buildGridCharts(pointsData, timeline, plots) {
     /* A background refresh keeps the selected time, whose index may have moved */
     const isRefresh = chartHours.length > 0;
     const keepMs = isRefresh && selectedHour > 0 ? chartHours[selectedHour] : null;
     destroyGridCharts();
     chartHours = [];
-
-    if (
-      typeof Chart === "undefined" ||
-      typeof BetterWeatherGrid === "undefined" ||
-      typeof BetterWeatherChartPlugins === "undefined" ||
-      typeof BetterWeatherLabels === "undefined" ||
-      typeof BetterWeatherTheme === "undefined"
-    ) {
-      showStatus("Chart scripts failed to load.", "error");
-      return false;
-    }
 
     const tz = (pointsData.properties && pointsData.properties.timeZone) || "UTC";
     const coords = pointsData.geometry && pointsData.geometry.coordinates;
@@ -694,11 +767,6 @@
     const hourStarts = timeline.hourStarts;
     chartTimeZone = tz;
     hourFormatter = makeHourFormatter(tz);
-
-    if (!hourStarts.length) {
-      showStatus("No hourly grid data returned for this location.", "error");
-      return false;
-    }
 
     const n = hourStarts.length;
     const stackedEl = $("stacked-charts");
@@ -710,7 +778,7 @@
     });
     const nights = BetterWeatherChartPlugins.nightBands(hourStarts, lat, lon);
     const dateStrip = BetterWeatherChartPlugins.createDateStripPlugin(hourStarts, tz);
-    const totals = BetterWeatherGrid.precipitationTotals(timeline);
+    const totals = plots.totals;
     const pointValueLabels = makePointValueLabelsPlugin(labelEveryH);
 
     function pointRadius(ctx) {
@@ -886,20 +954,13 @@
         return w[kind];
       });
     }
-    const thunder = BetterWeatherGrid.thunderLine(timeline);
-    const hasThunder = hasNumericSeries(thunder);
-    const showA =
-      hasNumericSeries(timeline.temperatureF) ||
-      hasNumericSeries(timeline.dewpointF) ||
-      hasNumericSeries(timeline.windChillF);
-    const showB = hasNumericSeries(timeline.windMph) || hasNumericSeries(timeline.gustMph);
-    const showC =
-      hasNumericSeries(timeline.relativeHumidity) ||
-      hasNumericSeries(timeline.pop) ||
-      hasNumericSeries(timeline.skyCover) ||
-      hasThunder;
-    const types = BetterWeatherGrid.precipitationTypes(wx);
-    const hazards = BetterWeatherGrid.hazardRows(wx);
+    const showA = plots.showA;
+    const showB = plots.showB;
+    const showC = plots.showC;
+    const thunder = plots.thunder;
+    const hasThunder = plots.hasThunder;
+    const types = plots.types;
+    const hazards = plots.hazards;
 
     setWrapVisible("wrap-panel-a", showA);
     setWrapVisible("wrap-panel-b", showB);
@@ -923,11 +984,6 @@
     });
 
     setWrapVisible("wrap-hazards", hazards.length > 0);
-
-    if (!showA && !showB && !showC && !types.length && !totals.liquid && !hazards.length) {
-      showStatus("Grid forecast has no plottable data.", "error");
-      return false;
-    }
 
     /* Every chart gets the wider axis, so that their hours still line up */
     stackedEl.classList.toggle("stacked-charts--named-levels", types.length > 0);
@@ -1021,7 +1077,6 @@
     syncScroll(chartViews[0].scroller);
     /* Leave the scroll position alone unless this is a new place or the hour is gone */
     selectHour(kept, !isRefresh || kept < 0);
-    return true;
   }
 
   const WX_SVG =
@@ -1084,8 +1139,7 @@
   /** Returns each card's bottom line, for showRecords to fill in. */
   function renderPeriodCards(container, forecastGeo) {
     container.innerHTML = "";
-    const props = forecastGeo.properties || {};
-    return (props.periods || []).map(function (period) {
+    return forecastGeo.properties.periods.map(function (period) {
       const content = BetterWeatherPeriodCard.describe(period);
       const card = document.createElement("article");
       card.className = "period-card";
@@ -1140,16 +1194,17 @@
    * without it.
    * @param {HTMLElement[]} lines - from renderPeriodCards
    */
-  function showRecords(load, gridGeo, forecastGeo, lines) {
-    const periods = (forecastGeo.properties || {}).periods || [];
-    const elevation = (gridGeo.properties || {}).elevation;
-    const hasMeters = elevation && typeof elevation.value === "number";
-    const location = {
-      lat: load.location.lat,
-      lon: load.location.lon,
-      feet: hasMeters ? elevation.value * 3.28084 : null,
-    };
+  function showRecords(load, forecastGeo, lines) {
+    const periods = forecastGeo.properties.periods;
+    /* Until the elevation is known, or won't be */
+    $("section-periods").classList.add("records-loading");
+    elevation.promise.then(function (feet) {
+      followRecords(load, feet, periods, lines);
+    });
+  }
 
+  function followRecords(load, feet, periods, lines) {
+    const location = { lat: load.location.lat, lon: load.location.lon, feet: feet };
     periodRecords.follow(load.getMore, location, periods, function (update) {
       const records = update.records;
       function setText(el, text) {
@@ -1207,51 +1262,20 @@
     if (heroRead) heroRead.textContent = line;
   }
 
-  function showSections(show) {
-    const chart = $("section-chart");
-    const periods = $("section-periods");
-    if (chart) chart.hidden = !show;
-    if (periods) periods.hidden = !show;
+  /** Wait for the elevation of a new location. */
+  function resetElevation() {
+    elevation = {};
+    elevation.promise = new Promise(function (resolve) {
+      elevation.resolve = resolve;
+    });
   }
 
-  function hideSections() {
-    showSections(false);
-  }
-
-  function setChartLoadingUi(loading) {
-    const secChart = $("section-chart");
-    const skel = $("chart-skeleton");
-    const well = $("chart-well");
-    if (loading) {
-      if (secChart) secChart.hidden = false;
-      if (skel) skel.hidden = false;
-      if (well) well.hidden = true;
-    } else {
-      if (skel) skel.hidden = true;
-    }
-  }
-
-  function setDiscussionVisible(vis) {
-    const sec = $("section-discussion");
-    if (sec) sec.hidden = !vis;
-  }
-
-  function setDiscussionStatus(message, kind) {
-    const el = $("discussion-status");
-    if (!el) return;
-    if (!message) {
-      el.hidden = true;
-      el.textContent = "";
-      el.className = "discussion-status";
-      el.setAttribute("role", "status");
-      return;
-    }
-    el.hidden = false;
-    el.textContent = message;
-    el.className = "discussion-status";
-    if (kind === "loading") el.classList.add("discussion-status--loading");
-    if (kind === "error") el.classList.add("discussion-status--error");
-    el.setAttribute("role", kind === "error" ? "alert" : "status");
+  function readElevation(gridGeo) {
+    const value = ((gridGeo.properties || {}).elevation || {}).value;
+    const feet = typeof value === "number" ? value * 3.28084 : null;
+    elevation.resolve(feet);
+    /* In case the chart data failed before, and so null was used until now */
+    elevation.promise = Promise.resolve(feet);
   }
 
   /** The discussion on the page: its text, and {title, details, summary} for each section. */
@@ -1259,19 +1283,11 @@
 
   function clearDiscussionUi() {
     shownDiscussion = { text: null, sections: [] };
-    const meta = $("discussion-meta");
-    const secs = $("discussion-sections");
-    const raw = $("discussion-raw");
-    if (meta) meta.hidden = true;
-    if (secs) {
-      secs.hidden = true;
-      secs.innerHTML = "";
-    }
-    if (raw) {
-      raw.hidden = true;
-      raw.textContent = "";
-    }
-    setDiscussionStatus("", "");
+    $("discussion-meta").hidden = true;
+    $("discussion-sections").hidden = true;
+    $("discussion-sections").innerHTML = "";
+    $("discussion-raw").hidden = true;
+    $("discussion-raw").textContent = "";
   }
 
   function wfoFromPoints(pointsData) {
@@ -1399,7 +1415,6 @@
 
       sectionsEl.hidden = false;
       if (rawEl) rawEl.hidden = true;
-      setDiscussionStatus("", "");
       return;
     }
 
@@ -1409,7 +1424,6 @@
       rawEl.hidden = false;
     }
     if (sectionsEl) sectionsEl.hidden = true;
-    setDiscussionStatus("", "");
   }
 
   function getDiscussion(request, pointsData) {
@@ -1445,155 +1459,219 @@
     });
   }
 
-  const DISCUSSION_SECTION = {
+  /** Show a section's content, or its placeholder, or neither. */
+  function showOnly(name, part) {
+    $(name + "-skeleton").hidden = part !== "skeleton";
+    $(name + "-content").hidden = part !== "content";
+  }
+
+  /**
+   * A section for the location module, which shows how its loading goes.
+   * @param {string} name - starts the ids of its parts in index.html
+   * @param {string} title - as in "Couldn't load [title]."
+   * @param {object} parts
+   * @param {function(request, load): Promise} parts.get
+   * @param {function(data, load)} parts.show - calls showOnly once it has something to show.
+   *   If the data can't be used, throws before changing the page.
+   * @param {function} parts.clear - removes what is there for the last location
+   * @param {function} [parts.fail]
+   */
+  function pageSection(name, title, parts) {
+    const noteId = name + "-note";
+    const root = "section-" + name;
+
+    return {
+      name: name,
+      get: parts.get,
+      clear: function () {
+        parts.clear();
+        setStatus(noteId, "");
+        showOnly(name, null);
+      },
+      start: function (load) {
+        $(root).hidden = false;
+        $(root).setAttribute("aria-busy", "true");
+        /* The message changes in place, so that "Try again" keeps the focus */
+        if (!$(noteId).hidden) setStatus(noteId, "Trying again…", "loading", true);
+        else if (load.updatedAt === null) showOnly(name, "skeleton");
+      },
+      show: function (data, load) {
+        parts.show(data, load);
+        $(root).setAttribute("aria-busy", "false");
+        setStatus(noteId, "");
+        /* No longer true, now that a section has loaded */
+        if (loadError && !isLoadingStatus("status-banner")) setStatus("status-banner", "");
+        loadError = null;
+      },
+      fail: function (err, load) {
+        console.warn(err);
+        if (parts.fail) parts.fail();
+        $(root).setAttribute("aria-busy", "false");
+        const hasContent = load.updatedAt !== null;
+        if (!hasContent) showOnly(name, null);
+        const message = hasContent
+          ? "Couldn't update. Last updated " + formatUpdatedAt(load.updatedAt) + "."
+          : "Couldn't load " + title + ".";
+        setStatus(noteId, message, "error", true);
+      },
+    };
+  }
+
+  const PERIODS_SECTION = pageSection("periods", "At a glance", {
+    get: function (request, load) {
+      return requestForecast(request, load.points.properties.forecast);
+    },
+    show: function (forecastGeo, load) {
+      const props = forecastGeo.properties || {};
+      if (!(props.periods || []).length) throw new Error("No periods in the forecast");
+      const lines = renderPeriodCards($("period-strip"), forecastGeo);
+      showOnly("periods", "content");
+      showRecords(load, forecastGeo, lines);
+    },
+    clear: function () {
+      $("period-strip").innerHTML = "";
+      $("records-source").textContent = "";
+      $("section-periods").classList.remove("records-loading");
+    },
+  });
+
+  const CHART_SECTION = pageSection("chart", "the hourly charts", {
+    get: function (request, load) {
+      return requestForecast(request, load.points.properties.forecastGridData);
+    },
+    show: function (gridGeo, load) {
+      if (typeof Chart === "undefined") throw new Error("Chart scripts failed to load.");
+      const timeline = BetterWeatherGrid.buildHourlyTimeline(gridGeo);
+      const plots = findPlots(timeline);
+      readElevation(gridGeo);
+      /* Visible before building: the charts are measured as they are built */
+      showOnly("chart", "content");
+      buildGridCharts(load.points, timeline, plots);
+      updateTitle();
+      const updated = timeline.updateTime || load.points.properties.updateTime;
+      $("chart-subtitle").textContent = updated
+        ? "Forecast updated " + formatShortTime(updated)
+        : "From NWS forecastGridData";
+    },
+    fail: function () {
+      /* Records do without. Does nothing if the elevation is already known. */
+      elevation.resolve(null);
+    },
+    clear: function () {
+      destroyGridCharts();
+      chartHours = [];
+      $("chart-subtitle").textContent = "";
+    },
+  });
+
+  const DISCUSSION_SECTION = pageSection("discussion", "the forecast discussion", {
     get: function (request, load) {
       return getDiscussion(request, load.points);
     },
     show: function (afdProduct, load) {
+      if (!afdProductFields(afdProduct).productText) throw new Error("No discussion text");
       renderAfd(load.points, afdProduct);
+      showOnly("discussion", "content");
     },
-    fail: function (err, load) {
-      console.warn(err);
-      /* A refresh that fails leaves the discussion that is already there */
-      if (load.isRefresh && !$("discussion-meta").hidden) return;
-      setDiscussionStatus((err && err.message) || "Could not load forecast discussion.", "error");
-      const meta = $("discussion-meta");
-      const secs = $("discussion-sections");
-      const raw = $("discussion-raw");
-      if (meta) meta.hidden = true;
-      if (secs) secs.hidden = true;
-      if (raw) raw.hidden = true;
-    },
-  };
+    clear: clearDiscussionUi,
+  });
 
-  /**
-   * At a glance and the hourly charts, which for now load and fail together. Without a
-   * fail of its own, so the load fails if this does.
-   */
-  const FORECAST_SECTION = {
-    get: function (request, load) {
-      const props = load.points.properties;
-      return Promise.all([
-        requestNws(request, props.forecastGridData),
-        requestNws(request, props.forecast),
-      ]);
-    },
-    show: function (results, load) {
-      if (!load.isRefresh) tryCloseLocationDialog();
+  const SECTIONS = [PERIODS_SECTION, CHART_SECTION, DISCUSSION_SECTION];
 
-      const gridGeo = results[0];
-      const forecastGeo = results[1];
-      const pointsData = load.points;
+  /** Request one of the forecasts that NWS lists for a location. */
+  function requestForecast(request, url) {
+    if (!url) return Promise.reject(new Error("Missing forecast URL in NWS response"));
+    return requestNws(request, url);
+  }
 
-      const timeline = BetterWeatherGrid.buildHourlyTimeline(gridGeo);
-
-      const well = $("chart-well");
-      const secChart = $("section-chart");
-      const secPeriods = $("section-periods");
-      /* Visible before building: the charts are measured as they are built */
-      if (secChart) secChart.hidden = false;
-      if (well) well.hidden = false;
-      setChartLoadingUi(false);
-
-      const chartsOk = buildGridCharts(pointsData, timeline);
-      updateTitle();
-
-      const sub = $("chart-subtitle");
-      if (sub) {
-        const u = timeline.updateTime || pointsData.properties.updateTime;
-        sub.textContent = u
-          ? "Forecast updated " + formatShortTime(u)
-          : "From NWS forecastGridData";
-      }
-
-      const recordLines = renderPeriodCards($("period-strip"), forecastGeo);
-      showRecords(load, gridGeo, forecastGeo, recordLines);
-
-      if (secChart) secChart.hidden = !chartsOk;
-      if (secPeriods) secPeriods.hidden = false;
-
-      setLocationUiCompact(true);
-
-      if (chartsOk) {
-        if (load.isRefresh) setStatus("status-banner", "");
-        else hideStatus();
-      } else {
-        destroyGridCharts();
-        if (well) well.hidden = true;
-      }
-      return chartsOk;
-    },
-  };
+  function isFocusInSections() {
+    return SECTIONS.some(function (section) {
+      return $("section-" + section.name).contains(document.activeElement);
+    });
+  }
 
   function onLoadStart(load) {
-    $("main").setAttribute("aria-busy", "true");
+    loadError = null;
     if (load.isRefresh) {
-      setStatus("status-banner", "Updating forecast…", "loading");
+      showLoading("Updating forecast…");
       return;
     }
-    syncPlaceInputs(load.location.zip, load.location.city, load.location.state);
-    setLoading(true);
-    showStatus("Loading forecast…", "loading");
+    /* Another try leaves alone what the visitor is typing, or looking up */
+    if (!load.isRepeat) {
+      syncPlaceInputs(load.location.zip, load.location.city, load.location.state);
+      dialogAwaits = dialogAwaits === "lookup" ? load.location : null;
+      lookupMessage = null;
+    }
+    if (dialogAwaits === load.location) setStatus("dialog-status", "Loading forecast…", "loading");
+    showLoading("Loading forecast…");
     /* The last place's forecast is about to be hidden */
-    const isFocusInForecast = ["section-periods", "section-chart", "section-discussion"].some(
-      function (id) {
-        return $(id).contains(document.activeElement);
-      }
-    );
-    if (isFocusInForecast) $("btn-change-location").focus();
-    destroyGridCharts();
-    chartHours = [];
-    $("section-periods").hidden = true;
-    setChartLoadingUi(true);
-    setDiscussionVisible(true);
-    clearDiscussionUi();
-    setDiscussionStatus("Loading forecast discussion…", "loading");
+    if (isFocusInSections()) $("btn-change-location").focus();
+    SECTIONS.forEach(function (section) {
+      section.clear();
+    });
+    resetElevation();
+    placeName = "";
+    $("location-summary").textContent = "";
+    $("location-readout-hero").textContent = "";
+    updateTitle();
   }
 
   function onLocationFound(load) {
-    updateLocationReadout(load.points);
     const props = load.points.properties || {};
-    if (!props.forecastGridData || !props.forecast) {
-      throw new Error("Missing forecastGridData or forecast URL in NWS response");
+    if (!props.forecastGridData && !props.forecast) {
+      throw new Error("The weather service has no forecast for this location.");
+    }
+    updateLocationReadout(load.points);
+    setLocationUiCompact(true);
+    if (load.isRefresh) return;
+    if (isLoadingStatus("status-banner")) setStatus("status-banner", "");
+    if (dialogAwaits === load.location) {
+      setStatus("dialog-status", "");
+      tryCloseLocationDialog();
     }
   }
 
+  /** @param {Error|null} err - null if the location was found, but every section failed */
   function onLoadFail(err, load) {
-    console.error(err);
+    if (err) console.error(err);
     if (load.isRefresh) {
-      setStatus("status-banner", err.message || "Could not update forecast.", "error");
+      loadError = "Couldn't update the forecast.";
+      showLoadError();
       return;
     }
-    tryCloseLocationDialog();
-    destroyGridCharts();
-    setChartLoadingUi(false);
-    const well = $("chart-well");
-    if (well) well.hidden = true;
-    showSections(false);
-    setDiscussionVisible(false);
-    clearDiscussionUi();
-    showStatus(err.message || "Something went wrong.", "error");
+    loadError = err ? err.message || "Something went wrong." : "Couldn't load the forecast.";
+    showLoadError();
+    if (dialogAwaits === load.location) setStatus("dialog-status", loadError, "error");
+    if (isFocusInSections()) $("status-banner-retry").focus();
+    SECTIONS.forEach(function (section) {
+      $("section-" + section.name).hidden = true;
+    });
   }
 
   function onLoadFinish(load) {
-    if (!load.isRefresh) setLoading(false);
-    $("main").setAttribute("aria-busy", "false");
+    if (load.isRefresh && isLoadingStatus("status-banner")) setStatus("status-banner", "");
   }
 
   function onTabVisible() {
     if (document.visibilityState === "visible") currentLocation.refreshIfNeeded();
   }
 
+  function awaitLookup(message) {
+    lookupMessage = message;
+    if ($("location-dialog").open) dialogAwaits = "lookup";
+    showStatus(message, "loading");
+  }
+
   function onGeolocate() {
-    if (isLoading) return;
     if (!navigator.geolocation) {
       showStatus("Geolocation is not supported in this browser.", "error");
       return;
     }
-    setLoading(true);
-    showStatus("Getting location…", "loading");
+    markInvalidField(null);
+    awaitLookup("Getting location…");
     currentLocation.chooseCurrentPosition(function () {
-      setLoading(false);
+      lookupMessage = null;
+      dialogAwaits = null;
       showStatus(
         "Could not get location. Enter a ZIP or city and state, or check permissions.",
         "error"
@@ -1603,7 +1681,6 @@
 
   function onSubmitPlace(e) {
     e.preventDefault();
-    if (isLoading) return;
     const form = e.currentTarget;
     const place = readPlaceFromForm(form);
     const zip = place.zip;
@@ -1611,15 +1688,16 @@
     const state = place.state;
 
     function reject(message, name) {
+      /* The dialog stays open to correct this, even if an earlier choice is found */
+      dialogAwaits = null;
       showStatus(message, "error");
       markInvalidField(form.querySelector('[name="' + name + '"]'));
     }
 
     function lookUp(params, name) {
-      setLoading(true);
-      showStatus("Looking up location…", "loading");
+      awaitLookup("Looking up location…");
       currentLocation.choose(params, function (err) {
-        setLoading(false);
+        lookupMessage = null;
         reject(err.message || "Could not find that location.", name);
       });
     }
@@ -1670,8 +1748,14 @@
     const changeBtn = $("btn-change-location");
     if (changeBtn && dlg && typeof dlg.showModal === "function") {
       changeBtn.addEventListener("click", function () {
-        if (isLoading) return;
         dlg.showModal();
+        dialogAwaits = null;
+        setStatus("dialog-status", "");
+        if (lookupMessage) {
+          /* From before the dialog was closed. It follows the visitor back in. */
+          awaitLookup(lookupMessage);
+          if (isLoadingStatus("status-banner")) showLoadError();
+        }
         const zip = $("input-zip");
         if (zip) zip.focus();
       });
@@ -1704,11 +1788,17 @@
       now: function () {
         return Date.now();
       },
-      sections: [DISCUSSION_SECTION, FORECAST_SECTION],
+      sections: SECTIONS,
       onStart: onLoadStart,
       onFound: onLocationFound,
       onFail: onLoadFail,
       onFinish: onLoadFinish,
+    });
+    $("status-banner-retry").addEventListener("click", currentLocation.retry);
+    SECTIONS.forEach(function (section) {
+      $(section.name + "-note-retry").addEventListener("click", function () {
+        currentLocation.retrySection(section);
+      });
     });
     currentLocation.openSaved();
   }

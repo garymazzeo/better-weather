@@ -113,7 +113,8 @@ html {
     transition-duration: 0.01ms !important;
   }
 
-  .chart-skeleton__row::after {
+  .chart-skeleton__row::after,
+  .period-skeleton .period-card::after {
     animation: none !important;
   }
 }
@@ -306,36 +307,20 @@ body {
   margin-bottom: 1rem;
 }
 
+/* A heading gets the focus when "Try again" goes away. It can't be used, so no outline. */
+.panel__title:focus {
+  outline: none;
+}
+
 .panel__sub {
   margin: 0;
+  min-height: 1.5em;
   font-size: 0.9rem;
   color: var(--text-muted);
 }
 
 .discussion-panel .panel__head {
   margin-bottom: 0.85rem;
-}
-
-.discussion-status {
-  margin: 0 0 0.85rem;
-  padding: 0.6rem 0.75rem;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text-muted);
-  font-size: 0.9rem;
-}
-
-.discussion-status--loading {
-  border-color: var(--accent-muted);
-  background: var(--accent-soft);
-  color: var(--text);
-}
-
-.discussion-status--error {
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
-  color: var(--danger-text);
 }
 
 .discussion-meta {
@@ -528,12 +513,6 @@ body {
   font: inherit;
 }
 
-/* While a place loads. Not faded, to keep the outline's contrast. */
-.place-form input:read-only {
-  color: var(--text-muted);
-  cursor: not-allowed;
-}
-
 .place-form input[name="zip"] {
   width: 6.5rem;
 }
@@ -614,6 +593,29 @@ body {
   margin-bottom: 1.25rem;
   border: 1px solid var(--border);
   font-size: 0.95rem;
+}
+
+.status-banner__text {
+  margin: 0;
+}
+
+/* Its message and "Try again" */
+div.status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.status-banner .btn {
+  border-color: currentColor;
+  color: inherit;
+}
+
+.forecast-section .status-banner {
+  margin: 1rem 0;
+  padding: 0.6rem 0.75rem;
 }
 
 .status-banner--loading {
@@ -1127,7 +1129,9 @@ body {
   line-height: 1.2;
 }
 
+/* Always room for three lines, so the page doesn't move when the forecast arrives */
 .period-card__short {
+  min-height: calc(3 * 1.4em);
   margin: 0 0 0.6rem;
   font-size: 0.85rem;
   color: var(--text-muted);
@@ -1148,6 +1152,21 @@ body {
 .period-card__comparison--near-record {
   font-weight: 600;
   color: var(--accent);
+}
+
+/* The same strip of cards, even its scrollbar, so the page doesn't move when they fill in */
+.period-skeleton .period-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.period-skeleton .period-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--shimmer) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: chart-skeleton-shimmer 1.4s ease-in-out infinite;
 }
 
 .records-source {
