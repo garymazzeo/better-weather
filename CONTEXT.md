@@ -9,11 +9,13 @@ The spot a forecast is for, however it was chosen: by ZIP code, by city and stat
 _Avoid_: Place
 
 **Load**:
-Getting everything for a newly chosen location, or for the saved one when the page opens.
-_Avoid_: Using "load" for a refresh
+Getting the forecast and everything else on the page for a location. Every load is either a first load or a refresh.
+
+**First load**:
+A load for a newly chosen location, or for the saved one when the page opens. Nothing for that location is on screen yet.
 
 **Refresh**:
-Updating the current location while its forecast stays on screen.
+A load for the current location while its forecast stays on screen.
 _Avoid_: Background load, reload
 
 **Section**:
