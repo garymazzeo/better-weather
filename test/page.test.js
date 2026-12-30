@@ -780,3 +780,27 @@ test("closing and opening the dialog quickly during a lookup keeps it waiting", 
   await page.answer("lat=41.88", points("LOT", "Chicago"));
   assert.equal(page.get("location-dialog").open, false);
 });
+
+test("the radar follows the location, and stays through a refresh", async () => {
+  const page = openPage({ hasModules: true });
+  const found = points("DTX", "Ann Arbor");
+  found.properties.timeZone = "America/Detroit";
+  await page.answer("points.php", found);
+  const annArbor = { lat: 42.279, lon: -83.7838, timeZone: "America/Detroit" };
+  const calls = () => JSON.parse(JSON.stringify(page.radarCalls));
+  assert.deepEqual(calls(), [null, annArbor]);
+  for (const name of NAMES) await answerSection(page, name);
+  page.returnAfter(20);
+  await page.answer("points.php", found);
+  assert.deepEqual(calls(), [null, annArbor, annArbor]);
+  page.submit("60601");
+  await page.answer("geocode.php", { lat: 41.88, lon: -87.62 });
+  assert.equal(calls().at(-1), null);
+  await page.answer("points.php", points("LOT", "Chicago"));
+  assert.equal(calls().at(-1).lat, 41.88);
+});
+
+test("the radar shows even if every forecast fails", async () => {
+  const page = await openWith({ failing: NAMES });
+  assert.equal(page.radarCalls.at(-1).lat, 42.279);
+});

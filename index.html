@@ -276,6 +276,87 @@
       </section>
 
       <section
+        class="forecast-section radar"
+        aria-labelledby="radar-heading"
+        id="section-radar"
+        hidden
+      >
+        <div class="radar__card" id="radar-card">
+          <div class="radar__title" id="radar-title">
+            <h2 id="radar-heading" tabindex="-1">Radar</h2>
+            <p class="radar__time" id="radar-time"></p>
+          </div>
+          <div class="radar__map" id="radar-map"></div>
+          <div class="radar__legend-area" id="radar-legend-area">
+            <ul class="radar__legend" id="radar-legend" aria-label="Radar colors" hidden>
+              <li><i style="background: #c14dfb"></i>Extreme <small>60+ dBZ</small></li>
+              <li><i style="background: #d40707"></i>Heavy <small>50–60 dBZ</small></li>
+              <li><i style="background: #f3c71b"></i>Moderate <small>35–50 dBZ</small></li>
+              <li><i style="background: #0db812"></i>Light <small>20–35 dBZ</small></li>
+              <li><i style="background: #5da5ca"></i>Very light <small>under 20 dBZ</small></li>
+            </ul>
+            <button
+              type="button"
+              class="radar__legend-button"
+              id="radar-legend-button"
+              aria-expanded="false"
+              aria-controls="radar-legend"
+            >
+              <i aria-hidden="true"></i>Legend
+            </button>
+          </div>
+          <div class="radar__controls" id="radar-controls" role="group" aria-label="Radar time">
+            <button
+              type="button"
+              class="radar__play"
+              id="radar-play"
+              aria-label="Play the past hour"
+              disabled
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path class="radar__play-icon" d="M8 5v14l11-7z" />
+                <path class="radar__pause-icon" d="M7 5h4v14H7zM13 5h4v14h-4z" />
+              </svg>
+            </button>
+            <input
+              type="range"
+              class="radar__slider"
+              id="radar-slider"
+              min="0"
+              max="12"
+              value="12"
+              aria-label="Radar time"
+              disabled
+            />
+          </div>
+        </div>
+        <!-- OpenStreetMap wants its credit on or beside the map -->
+        <div class="radar__credits" id="radar-credits">
+          <p id="radar-credits-text">
+            <a href="https://openfreemap.org">OpenFreeMap</a>
+            © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>
+            Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>
+          </p>
+          <button
+            type="button"
+            id="radar-credits-button"
+            aria-label="Map credits"
+            aria-expanded="true"
+            aria-controls="radar-credits-text"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v6M12 7.2v.6" />
+            </svg>
+          </button>
+        </div>
+        <p class="status-banner status-banner--error" id="radar-note" role="status" hidden>
+          <span id="radar-note-text"></span>
+          See <a href="https://radar.weather.gov/">radar.weather.gov</a>.
+        </p>
+      </section>
+
+      <section
         class="forecast-section"
         aria-labelledby="chart-heading"
         id="section-chart"
@@ -598,6 +679,11 @@
     <script src="js/records.js" defer></script>
     <script src="js/periodCard.js" defer></script>
     <script src="js/currentLocation.js" defer></script>
+    <script src="js/radarImages.js" defer></script>
+    <script src="js/radarStyle.js" defer></script>
+    <script src="js/radarSigns.js" defer></script>
+    <script src="js/radarMap.js" defer></script>
+    <script src="js/radar.js" defer></script>
     <script src="js/app.js" defer></script>
   </body>
 </html>

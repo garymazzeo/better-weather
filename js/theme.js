@@ -5,6 +5,7 @@
 (function (global) {
   "use strict";
 
+  const DARK = "(prefers-color-scheme: dark)";
   let cache = {};
 
   /** Active value of a custom property, e.g. color("--card"). */
@@ -18,13 +19,17 @@
     return cache[name];
   }
 
+  function isDark() {
+    return global.matchMedia(DARK).matches;
+  }
+
   /** Run callback after the system switches between light and dark. */
   function onChange(callback) {
-    global.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () {
+    global.matchMedia(DARK).addEventListener("change", function () {
       cache = {};
       callback();
     });
   }
 
-  global.BetterWeatherTheme = { color: color, onChange: onChange };
+  global.BetterWeatherTheme = { color: color, isDark: isDark, onChange: onChange };
 })(typeof window !== "undefined" ? window : this);

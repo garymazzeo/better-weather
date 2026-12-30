@@ -25,6 +25,8 @@
   let currentLocation = null;
   /** Saves, reuses and requests the periods' records and averages; from js/records.js. */
   let periodRecords = null;
+  /** The Radar section, which has its own requests; from js/radar.js. */
+  let radar = null;
   /**
    * What the open location dialog is waiting for: "lookup", then the location that was
    * looked up, or null. The dialog closes when the weather service recognizes that
@@ -1576,6 +1578,7 @@
     clear: clearDiscussionUi,
   });
 
+  /* Not Radar, which loads later than the rest, and stays if all of these fail */
   const SECTIONS = [PERIODS_SECTION, CHART_SECTION, DISCUSSION_SECTION];
 
   /** Request one of the forecasts that NWS lists for a location. */
@@ -1588,6 +1591,10 @@
     return SECTIONS.some(function (section) {
       return $("section-" + section.name).contains(document.activeElement);
     });
+  }
+
+  function isFocusInRadar() {
+    return $("section-radar").contains(document.activeElement);
   }
 
   function onLoadStart(load) {
@@ -1605,7 +1612,11 @@
     if (dialogAwaits === load.location) setStatus("dialog-status", "Loading forecast…", "loading");
     showLoading("Loading forecast…");
     /* The last place's forecast is about to be hidden */
-    if (isFocusInSections()) $("btn-change-location").focus();
+    if (isFocusInSections() || (!load.isRepeat && isFocusInRadar())) {
+      $("btn-change-location").focus();
+    }
+    /* Another try is for the same location, which the radar can already show */
+    if (!load.isRepeat) radar.clear();
     SECTIONS.forEach(function (section) {
       section.clear();
     });
@@ -1623,6 +1634,11 @@
     }
     updateLocationReadout(load.points);
     setLocationUiCompact(true);
+    radar.show({
+      lat: load.location.lat,
+      lon: load.location.lon,
+      timeZone: props.timeZone,
+    });
     if (load.isRefresh) return;
     if (isLoadingStatus("status-banner")) setStatus("status-banner", "");
     if (dialogAwaits === load.location) {
@@ -1778,6 +1794,19 @@
     BetterWeatherTheme.onChange(recolorGridCharts);
     initHourSelection();
 
+    radar = BetterWeatherRadar.create({
+      $: $,
+      fetch: function (url, options) {
+        return fetch(url, options);
+      },
+      now: function () {
+        return Date.now();
+      },
+      loadMap: BetterWeatherRadarMap.load,
+      isDark: BetterWeatherTheme.isDark,
+      onThemeChange: BetterWeatherTheme.onChange,
+      IntersectionObserver: window.IntersectionObserver,
+    });
     periodRecords = BetterWeatherRecords.create({ storage: browserStorage() });
     currentLocation = BetterWeatherLocation.create({
       fetch: function (url, options) {
