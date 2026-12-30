@@ -17,7 +17,9 @@
       type="font/woff2"
       crossorigin
     />
+    <link rel="stylesheet" href="node_modules/maplibre-gl/dist/maplibre-gl.css" />
     <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/prototype-radar.css" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -274,6 +276,9 @@
           <p class="records-source" id="records-source"></p>
         </div>
       </section>
+
+      <!-- PROTOTYPE of #11: three radar layouts, ?variant=A, B or C -->
+      <section class="panel pr pr--loading" id="prototype-radar" aria-label="Radar"></section>
 
       <section
         class="forecast-section"
@@ -587,6 +592,7 @@
       </p>
     </footer>
 
+    <script src="js/prototype-radar-hooks.js"></script>
     <script src="js/vendor/suncalc.js"></script>
     <script src="js/vendor/chart.umd.min.js" defer></script>
     <script src="js/gridSeries.js" defer></script>
@@ -599,5 +605,6 @@
     <script src="js/periodCard.js" defer></script>
     <script src="js/currentLocation.js" defer></script>
     <script src="js/app.js" defer></script>
+    <script src="js/prototype-radar.js" type="module"></script>
   </body>
 </html>
