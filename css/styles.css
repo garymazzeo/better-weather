@@ -629,6 +629,319 @@ div.status-banner {
   color: var(--danger-text);
 }
 
+/* Radar: the map is the card, and everything else is on top of it */
+.radar__card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.radar__map {
+  height: 480px;
+  background: var(--night);
+}
+
+@media (min-width: 640px) {
+  .radar__map {
+    height: 560px;
+  }
+}
+
+.radar .maplibregl-map {
+  font-family: var(--font);
+}
+
+.radar__title,
+.radar__legend,
+.radar__legend-button,
+.radar__controls {
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.radar__title {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 12px;
+  padding: 0.5rem 0.85rem 0.6rem;
+}
+
+.radar__title h2 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.radar__title h2:focus {
+  outline: none;
+}
+
+.radar__time {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.radar__legend-area {
+  position: absolute;
+  z-index: 2;
+  bottom: 12px;
+  left: 12px;
+}
+
+.radar__legend {
+  margin: 0 0 8px;
+  padding: 0.6rem 0.85rem;
+  list-style: none;
+  font-size: 0.85rem;
+  line-height: 1.8;
+}
+
+.radar__legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.radar__legend i {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+}
+
+.radar__legend small {
+  margin-left: auto;
+  padding-left: 0.75rem;
+  color: var(--text-muted);
+}
+
+.radar__legend-button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.radar__legend-button i {
+  width: 22px;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    #5da5ca 20%,
+    #0db812 20% 40%,
+    #f3c71b 40% 60%,
+    #d40707 60% 80%,
+    #c14dfb 80%
+  );
+}
+
+.radar__controls {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: calc(100% - 140px);
+  padding: 4px 14px 4px 4px;
+  border-radius: 30px;
+}
+
+@media (min-width: 640px) {
+  .radar__controls {
+    right: auto;
+    left: 50%;
+    width: 250px;
+    transform: translateX(-50%);
+  }
+}
+
+.radar__play {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+}
+
+/* Easier to tap */
+.radar__play::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.radar__play svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: auto;
+  fill: currentColor;
+}
+
+.radar__play:not(.radar__play--playing) .radar__pause-icon,
+.radar__play--playing .radar__play-icon {
+  display: none;
+}
+
+.radar__slider {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.radar__play:disabled,
+.radar__slider:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.radar :is(button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The image for the time that shows is still loading */
+.radar--waiting .radar__play {
+  animation: radar-waiting 0.8s ease-in-out 0.3s infinite alternate;
+}
+
+@keyframes radar-waiting {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* The same on both maps, as it is on top of the radar's colors */
+.radar .maplibregl-marker {
+  color: #1b5fae;
+}
+
+.radar .maplibregl-ctrl-group {
+  background: var(--card);
+}
+
+.radar .maplibregl-ctrl-group button + button {
+  border-color: var(--border);
+}
+
+.radar__return svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  margin: auto;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+@media (prefers-color-scheme: dark) {
+  .radar .maplibregl-ctrl-icon {
+    filter: invert(1);
+  }
+}
+
+.radar__credits {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.15rem;
+  min-height: 32px;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+
+.radar__credits p {
+  margin: 0;
+  text-align: right;
+}
+
+.radar__credits a {
+  color: inherit;
+}
+
+/* Keeps its space */
+.radar__credits .radar__credits-text--folded {
+  visibility: hidden;
+}
+
+.radar__credits button {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.radar__credits svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.radar #radar-note a {
+  color: inherit;
+}
+
+/* Only the heading and the message are left */
+.radar--failed .radar__card {
+  overflow: visible;
+  border: 0;
+  box-shadow: none;
+}
+
+.radar--failed .radar__card > :not(.radar__title),
+.radar--failed .radar__time,
+.radar--failed .radar__credits {
+  display: none;
+}
+
+.radar--failed .radar__title {
+  position: static;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.radar--failed .radar__title h2 {
+  font-size: 1.15rem;
+  color: inherit;
+}
+
 /* Skeleton loading */
 .chart-skeleton {
   display: flex;

@@ -19,7 +19,7 @@ A load for the current location while its forecast stays on screen.
 _Avoid_: Background load, reload
 
 **Section**:
-A part of the page that gets its own data and can load or fail without the others: At a glance, the hourly charts and the forecast discussion.
+A part of the page that gets its own data and can load or fail without the others: At a glance, Radar, the hourly charts and the forecast discussion.
 _Avoid_: Using "section" alone for a part of the discussion's text; say "discussion heading"
 
 **Period**:

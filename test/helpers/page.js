@@ -118,6 +118,9 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
 
   const stored = new Map();
   if (!isFirstVisit) stored.set("better-weather-location", '{"lat":42.279,"lon":-83.7838}');
+  /** What the Radar section was told, in order: the location to show, or null to clear it. */
+  const radarCalls = [];
+  const radar = { show: (location) => radarCalls.push(location), clear: () => radarCalls.push(null) };
   const pending = [];
   const repeating = [];
   const document = Object.assign(element(page), {
@@ -149,6 +152,8 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
     BetterWeatherTheme: stub(),
     BetterWeatherGrid: stub(),
     BetterWeatherRecords: stub(),
+    BetterWeatherRadar: { create: () => radar },
+    BetterWeatherRadarMap: {},
     BetterWeatherDiscussion: { parseSections: () => [], parse: () => [] },
     fetch: (url) => {
       url = decodeURIComponent(url);
@@ -175,6 +180,7 @@ function openPage({ isFirstVisit = false, hasModules = false } = {}) {
   return {
     get,
     document,
+    radarCalls,
     async closeDialog() {
       get("btn-close-location").fire("click");
       await settle();
@@ -227,4 +233,4 @@ function points(office, city) {
 }
 const list = (id) => ({ "@graph": [{ id, issuanceTime: "2026-12-29T10:56:00+00:00" }] });
 
-module.exports = { openPage, points, list };
+module.exports = { element, openPage, points, list };

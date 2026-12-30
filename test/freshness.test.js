@@ -44,6 +44,8 @@ test("the page never reuses a saved forecast", async () => {
     localStorage: { getItem: () => '{"lat":42.279,"lon":-83.7838}', setItem() {} },
     BetterWeatherTheme: stub(),
     BetterWeatherRecords: stub(),
+    BetterWeatherRadar: stub(),
+    BetterWeatherRadarMap: stub(),
     setInterval() {},
     clearTimeout,
     AbortController,
