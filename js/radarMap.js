@@ -22,6 +22,12 @@
   const RADAR_MAX_ZOOM = 6;
   const RADAR_OPACITY = 0.8;
 
+  /** Farther than this from the middle, in pixels, the location has a button to return to it */
+  const AWAY_DISTANCE = 20;
+  const RETURN_ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/>' +
+    '<circle cx="12" cy="12" r="1.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
+
   let loading = null;
 
   function fileUrl(end) {
@@ -58,6 +64,41 @@
       });
     }
     return loading;
+  }
+
+  /** A button for the map that moves it back to a point, and shows only while it is away. */
+  function returnControl(center) {
+    const box = document.createElement("div");
+    box.className = "maplibregl-ctrl maplibregl-ctrl-group radar__return";
+    box.hidden = true;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = "Back to forecast location";
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = RETURN_ICON;
+    box.appendChild(button);
+
+    return {
+      onAdd: function (map) {
+        map.on("move", function () {
+          const canvas = map.getCanvas();
+          const point = map.project(center);
+          const x = point.x - canvas.clientWidth / 2;
+          const y = point.y - canvas.clientHeight / 2;
+          const isAway = Math.hypot(x, y) > AWAY_DISTANCE;
+          /* The button is about to be hidden */
+          if (!isAway && document.activeElement === button) map.getCanvas().focus();
+          box.hidden = !isAway;
+        });
+        button.addEventListener("click", function () {
+          map.easeTo({ center: center });
+        });
+        return box;
+      },
+      onRemove: function () {
+        box.remove();
+      },
+    };
   }
 
   /**
@@ -99,12 +140,13 @@
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
     map.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
+    map.addControl(returnControl(center), "top-right");
     /* Its color is in css/styles.css */
     new maplibre.Marker({ color: "currentColor" }).setLngLat(center).addTo(map);
 
     const updateSigns = global.BetterWeatherRadarSigns.follow(map, function () {
       const origin = options.container.getBoundingClientRect();
-      const ownParts = options.container.querySelectorAll(".maplibregl-ctrl-group, .maplibregl-marker");
+      const ownParts = options.container.querySelectorAll(".maplibregl-ctrl-group:not([hidden]), .maplibregl-marker");
       return options.onTop.concat(Array.from(ownParts)).map(function (el) {
         const box = el.getBoundingClientRect();
         return [

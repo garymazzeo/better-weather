@@ -848,6 +848,17 @@ div.status-banner {
   border-color: var(--border);
 }
 
+.radar__return svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  margin: auto;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
 @media (prefers-color-scheme: dark) {
   .radar .maplibregl-ctrl-icon {
     filter: invert(1);
