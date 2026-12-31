@@ -3,7 +3,7 @@
  * Shared NWS proxy helpers.
  */
 
-define('BETTER_WEATHER_UA', 'BetterWeather/1.0 (https://github.com/garymazzeo/better-weather; local-dev)');
+define('BETTER_WEATHER_UA', 'BetterWeather/1.0 (https://github.com/garymazzeo/better-weather)');
 
 /** How long to wait before trying a failed request again, in seconds. */
 define('BETTER_WEATHER_RETRY_DELAY', 1);
