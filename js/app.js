@@ -1163,6 +1163,13 @@
       const name = document.createElement("p");
       name.className = "period-card__name";
       name.textContent = content.name;
+      if (content.date) {
+        const date = document.createElement("time");
+        date.className = "period-card__date";
+        date.dateTime = content.date.iso;
+        date.textContent = content.date.text;
+        name.append(" ", date);
+      }
 
       const tempRow = document.createElement("div");
       tempRow.className = "period-card__temp-row";

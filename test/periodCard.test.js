@@ -39,6 +39,7 @@ const without = (period, ...fields) => {
 test("a card has the period's name, icon, temperature and forecast", () => {
   assert.deepEqual({ ...describe(day) }, {
     name: "Today",
+    date: null,
     icon: "clear",
     isNight: false,
     temperature: "40°",
@@ -48,6 +49,7 @@ test("a card has the period's name, icon, temperature and forecast", () => {
   });
   assert.deepEqual({ ...describe(night) }, {
     name: "Tonight",
+    date: null,
     icon: "clearNight",
     isNight: true,
     temperature: "27°",
@@ -55,6 +57,24 @@ test("a card has the period's name, icon, temperature and forecast", () => {
     comparison: "",
     isNearRecord: false,
   });
+});
+
+test("a card has the date unless its name says how near it is", () => {
+  const dateFor = (name, startTime) => {
+    const { date } = describe({ ...day, name, startTime });
+    return date && { ...date };
+  };
+  assert.deepEqual(dateFor("Wednesday", "2027-01-06T06:00:00-05:00"), {
+    text: "Jan 6",
+    iso: "2027-01-06",
+  });
+  /* 6 PM in Hawaii is already the next day in UTC */
+  assert.equal(dateFor("Thursday Night", "2026-12-31T18:00:00-10:00").text, "Dec 31");
+  assert.equal(dateFor("New Year's Day", "2027-01-01T06:00:00-05:00").text, "Jan 1");
+  for (const name of ["Today", "Tonight", "This Afternoon", "Overnight", "Rest of Today", "Late Afternoon"]) {
+    assert.equal(dateFor(name, "2026-12-31T06:00:00-05:00"), null, name);
+  }
+  assert.equal(dateFor("Wednesday", undefined), null);
 });
 
 test("the temperature can be zero, negative or missing", () => {
