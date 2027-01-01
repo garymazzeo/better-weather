@@ -1382,7 +1382,7 @@ div.status-banner {
 .period-card {
   display: flex;
   flex-direction: column;
-  flex: 0 0 min(240px, 82vw);
+  flex: 0 0 min(256px, 82vw);
   scroll-snap-align: start;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -1419,6 +1419,10 @@ div.status-banner {
 }
 
 .period-card__name {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.2rem;
   margin: 0 0 0.2rem;
   font-size: 0.8rem;
   font-weight: 600;
@@ -1426,6 +1430,16 @@ div.status-banner {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   line-height: 1.25;
+}
+
+/* Small enough for "Wednesday Night Dec 30" to fit on one line */
+.period-card__date {
+  font-size: 0.78rem;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--text-muted);
 }
 
 .period-card__temp-row {

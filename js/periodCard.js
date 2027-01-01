@@ -9,6 +9,8 @@
   /** Degrees from the record, or from the average, that count as near it. */
   const NEAR_DEGREES = 3;
 
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
   function isFahrenheit(period) {
     return (period.temperatureUnit || "F").toUpperCase() === "F";
   }
@@ -39,6 +41,18 @@
     if (/cold|frigid/.test(text) || (tempF != null && tempF < 28)) return "cold";
     if (/hot|heat/.test(text) || (tempF != null && tempF > 88)) return "hot";
     return "default";
+  }
+
+  /**
+   * The date for a card whose name doesn't say how near it is, such as "Wednesday" or
+   * "New Year's Day". Read from the text of the start time, which is already in the
+   * location's time zone.
+   * @returns {{text: string, iso: string}|null} such as {text: "Jan 6", iso: "2027-01-06"}
+   */
+  function dateOf(period) {
+    if (/^(today|tonight|overnight|this |rest of|late )/i.test(period.name || "")) return null;
+    const found = /^\d{4}-(\d\d)-(\d\d)/.exec(period.startTime || "");
+    return found && { text: MONTHS[found[1] - 1] + " " + Number(found[2]), iso: found[0] };
   }
 
   /** Without the F, which the chart heading gives. */
@@ -94,7 +108,7 @@
    * @param {object} period - from the NWS forecast
    * @param {{record: {value: number, year: string}|null, average: number|null}|null} [facts]
    *   the highs for a day, or the lows for a night, from BetterWeatherRecords.find
-   * @returns {{name: string, icon: string, isNight: boolean, temperature: string,
+   * @returns {{name: string, date: {text: string, iso: string}|null, icon: string, isNight: boolean, temperature: string,
    *   forecast: string, comparison: string, isNearRecord: boolean}}
    *   The texts are empty where there is nothing to say.
    */
@@ -104,6 +118,7 @@
     const line = comparisonLine(period, facts, isNight);
     return {
       name: period.name || "Period",
+      date: dateOf(period),
       icon: iconName(period, forecast, isNight),
       isNight,
       temperature: temperatureText(period),
